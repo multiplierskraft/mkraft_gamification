@@ -1,0 +1,104 @@
+@import "tailwindcss";
+
+/*
+ * Base styles, plus the animations the Grove uses from the original app's src/styles.css.
+ * Add more of that file here as other games move across.
+ */
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-barlow), system-ui, sans-serif;
+  --font-serif: var(--font-fraunces), Georgia, serif;
+}
+
+:root {
+  --background: oklch(0.17 0.012 250);
+  --foreground: oklch(0.95 0.006 250);
+}
+
+@layer base {
+  html {
+    font-size: 16.5px;
+  }
+  /*
+   * Smaller laptops: the whole interface steps down together. Sizes and breakpoints are in
+   * rem, so a smaller root font keeps every screen's proportions (the 3D view isn't affected).
+   */
+  @media (max-width: 1520px), (max-height: 880px) {
+    html {
+      font-size: 15px;
+    }
+  }
+  @media (max-width: 1380px), (max-height: 760px) {
+    html {
+      font-size: 14px;
+    }
+  }
+  @media (max-height: 660px) {
+    html {
+      font-size: 13px;
+    }
+  }
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@utility animate-rise-in {
+  animation: rise-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@utility animate-fade-in {
+  animation: fade-in 0.6s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* The keyboard help in a level: only where there's height to spare, so it never covers panels. */
+.grove-controls {
+  display: none;
+}
+@media (min-width: 1280px) and (min-height: 860px) {
+  .grove-controls {
+    display: block;
+  }
+}
+
+/* Scroll areas inside the Grove's dark panels. */
+.grove-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(247, 243, 232, 0.28) transparent;
+}

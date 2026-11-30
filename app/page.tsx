@@ -1,0 +1,32 @@
+import Link from "next/link";
+
+const GAMES = [
+  {
+    href: "/grove",
+    name: "Tree of Life: The Trust Grove",
+    text: "Lead a grove of mushrooms to wake the Heartwood. Five levels of leadership practice.",
+  },
+];
+
+export default function Home() {
+  return (
+    <main className="mx-auto flex min-h-[100dvh] max-w-3xl flex-col justify-center gap-8 p-8">
+      <h1 className="text-3xl" style={{ fontFamily: "var(--font-fraunces), Georgia, serif" }}>
+        mKraft Gamification
+      </h1>
+      <ul className="grid gap-4">
+        {GAMES.map((g) => (
+          <li key={g.href}>
+            <Link
+              href={g.href}
+              className="block rounded-2xl border border-white/15 p-5 transition-colors hover:bg-white/5"
+            >
+              <span className="block text-lg font-semibold">{g.name}</span>
+              <span className="mt-1 block text-sm text-white/65">{g.text}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </main>
+  );
+}

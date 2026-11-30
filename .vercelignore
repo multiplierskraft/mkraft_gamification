@@ -1,0 +1,7 @@
+# Not uploaded to Vercel
+/docs/
+/.next/
+/node_modules/
+*.tsbuildinfo
+.env*
+!.env.example

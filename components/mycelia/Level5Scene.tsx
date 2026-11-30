@@ -1,0 +1,166 @@
+import { BRIEFS } from "@/engine/grove/briefs";
+import { SPORE_LOG } from "@/engine/grove/content";
+
+import { GroveWorld, type CastView, type ControlRow } from "./GroveWorld";
+import { castViews, LevelEnd, useLevel } from "./level";
+import { castRules, type CastId } from "./level1";
+import { TASKS, finale, level5Outcome, newFinale, taskOf, tasksDone, woke } from "./level5";
+import { ElderBar, Objective, Roster, TaskPanel, TitleCard } from "./Level5Ui";
+import { LEVEL5 } from "./placements";
+import type { LevelOutcome, Run } from "./run";
+import { useRecordedReducer } from "./sync";
+import { LevelBrief, Toast } from "./ui";
+
+/** The finale lets the Heartwood wake a little longer than the other levels. */
+const WAKE_MS = 5200;
+
+const CONTROLS: ControlRow[] = [
+  [["W", "A", "S", "D"], "Move"],
+  [["Click"], "Walk there"],
+  [["Hold"], "Take on a task"],
+  [["1", "2", "3"], "Make the call"],
+  [["Q", "E"], "Turn camera"],
+];
+
+/** Level 5 · Heartwood Accord: everything at once, before the Long Dark arrives. */
+export function Level5({ run, onComplete }: { run: Run; onComplete: (o: LevelOutcome) => void }) {
+  const [s, dispatch] = useRecordedReducer(finale, run, newFinale);
+  const life = useLevel({
+    state: s,
+    dispatch,
+    run,
+    tick: (dt) => ({ type: "tick" as const, dt }),
+    wakeMs: WAKE_MS,
+  });
+  const { playing, hint, setHint, stateRef: state } = life;
+
+  const taskAt = (id: CastId) => TASKS.find((t) => t.at === id);
+  const cast = castViews((c) => {
+    const t = run.trust[c.id];
+    const task = taskAt(c.id);
+    const helping = s.helpers.includes(c.id);
+    const v: CastView = {
+      glow: helping ? 1 : 0.08 + t * 0.7,
+      tone: task && s.done[task.id] ? "good" : helping ? "good" : null,
+      // The one you're with says its piece in the panel below; over its head, just "…".
+      waiting: !!task && s.open === task.id,
+      bubble:
+        task && !s.done[task.id] && s.phase === "play" && s.open !== task.id
+          ? { text: `${task.title} — hold me`, tone: "speak" }
+          : null,
+    };
+    return v;
+  });
+  const o = level5Outcome(s);
+  const open = s.open ? taskOf(s.open).at : null;
+  const won = woke(s);
+
+  return (
+    <GroveWorld
+      minimap={false}
+      posts={LEVEL5.posts}
+      run={run}
+      opened={run.level}
+      spots={LEVEL5.spots}
+      start={LEVEL5.start}
+      goal={(() => {
+        const next = TASKS.find((t) => !s.done[t.id]);
+        return next && s.phase === "play"
+          ? { ...LEVEL5.spots[next.at], label: `${next.title}: ${castRules(next.at).name}` }
+          : null;
+      })()}
+      cast={cast}
+      heart={0.8 + s.light * 0.4}
+      ending={life.ending(won)}
+      darkness={s.dark}
+      active={playing && s.phase === "play"}
+      moveBlock={s.open ? "Make this call first." : null}
+      canHold={(id) => {
+        const task = taskAt(id);
+        if (state.current.open) return "Make this call first.";
+        if (!task)
+          return `${castRules(id).name} is holding back the dark. The tasks are with the others.`;
+        if (state.current.done[task.id]) return `${task.title} is done.`;
+        return null;
+      }}
+      onHold={(id) => {
+        const task = taskAt(id);
+        if (task) dispatch({ type: "open", id: task.id });
+      }}
+      holdText={(name) => `Keep holding: ${name} turns to you…`}
+      onHint={setHint}
+      labels={playing && s.phase === "play"}
+      focus={playing ? open : null}
+      controls={CONTROLS}
+      overlay={
+        <>
+          {s.phase === "play" && playing && !s.open && (
+            <>
+              <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-4">
+                <div className="space-y-3">
+                  <TitleCard s={s} onRest={() => dispatch({ type: "rest" })} />
+                  <Roster s={s} run={run} />
+                </div>
+                <Objective s={s} />
+              </div>
+              <div className="pointer-events-none absolute inset-x-0 bottom-4 flex flex-col items-center gap-2 px-4 md:left-[19rem] xl:right-[14rem]">
+                <Toast item={s.feed} />
+                <ElderBar s={s} hint={hint} />
+              </div>
+            </>
+          )}
+          {s.phase === "play" && playing && s.open && (
+            <>
+              <div className="pointer-events-none absolute left-4 top-4">
+                <TitleCard s={s} talking />
+              </div>
+              <div className="pointer-events-none absolute bottom-4 left-4 right-4 flex flex-col items-center gap-2">
+                <Toast item={s.feed} />
+                <TaskPanel
+                  s={s}
+                  run={run}
+                  onPick={(i) => dispatch({ type: "choose", index: i, run })}
+                  onClose={() => dispatch({ type: "close" })}
+                />
+              </div>
+            </>
+          )}
+          {s.phase === "brief" && (
+            <LevelBrief
+              posts={LEVEL5.posts}
+              level={5}
+              {...BRIEFS[5]}
+              onStart={() => dispatch({ type: "begin" })}
+            />
+          )}
+          <LevelEnd
+            life={life}
+            banner={won ? "The Heartwood wakes…" : "The Long Dark reaches the Heartwood."}
+            results={{
+              level: 5,
+              name: "Heartwood Accord",
+              won,
+              title: won ? "The Heartwood is awake" : "The Long Dark arrived first",
+              line: o.summary + ".",
+              stats: [
+                ["Tasks done", `${tasksDone(s)} of 4`],
+                ["Good calls", `${Object.values(s.done).filter((q) => q === "good").length}`],
+                ["Energy left", `${s.energy}`],
+                ["Growth points", `${o.points}`],
+              ],
+              notes: [
+                <>
+                  Name the shared goal, keep it safe to speak, check the message, settle conflict
+                  early, and celebrate progress.
+                </>,
+                <>Next: how the whole run went, and your ending.</>,
+              ],
+            }}
+            log={SPORE_LOG[5]}
+            onDone={(reflection) => onComplete({ ...o, reflection })}
+          />
+        </>
+      }
+    />
+  );
+}

@@ -1,0 +1,604 @@
+import { T } from "@/engine/grove/tuning";
+import { useFrame } from "@react-three/fiber";
+import { Check, Search, Sprout } from "lucide-react";
+import { useEffect, useMemo, type ReactNode, type RefObject } from "react";
+import * as THREE from "three";
+
+import { cn } from "@/lib/utils";
+
+import {
+  ChoiceCard,
+  EffectTag,
+  KeyTag,
+  LevelTitle,
+  Objective as ObjectiveCard,
+  Roster as TeamRoster,
+  SideCard,
+  type RosterRow,
+} from "./hud";
+import { CAST_RULES, castRules, type CastId } from "./level1";
+import {
+  READINGS,
+  TRUE_CAUSE,
+  causesFor,
+  evidenceFor,
+  testsLeft,
+  type CauseId,
+  type Lab,
+} from "./level4";
+import { heightAt } from "./map";
+import { C } from "./palette";
+import { LEVEL4, type FieldClue } from "./placements";
+import { PROFILES } from "./profiles";
+import type { Run } from "./run";
+import { Eyebrow, panel, serif } from "./ui";
+
+/** The last thing you looked at or asked about, for the detail card. */
+export type Latest = { kind: "field"; id: string } | { kind: "ask"; id: CastId } | null;
+
+/** Number keys pick a choice; skipped while typing in a field. */
+function useKeys(on: ((e: KeyboardEvent) => void) | null) {
+  useEffect(() => {
+    if (!on) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))
+        return;
+      on(e);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [on]);
+}
+
+/** Top left: the level card, with the tests left and the points. */
+export function TitleCard({ s }: { s: Lab }) {
+  return (
+    <LevelTitle
+      n={4}
+      name="Spore Logic"
+      skill="Problem Solving"
+      about="Investigate the forest, collect clues, and discover what is causing the corruption."
+    >
+      <div className="flex items-center justify-between text-[0.82rem]">
+        <span className="tabular-nums">
+          {testsLeft(s)} test{testsLeft(s) === 1 ? "" : "s"} left
+        </span>
+        <span className="font-semibold tabular-nums" style={{ color: C.amber }}>
+          {s.points} pts
+        </span>
+      </div>
+    </LevelTitle>
+  );
+}
+
+/** Mushrooms that don't trust you keep their reading, until you ask the whole grove. */
+const guarded = (s: Lab, run: Run, id: CastId) =>
+  run.trust[id] < T.shareBelow && !s.askedAll && !s.readings.includes(id);
+
+/** Left: the five, by their first trait, or holding back; bars are how much each trusts you. */
+export function Roster({ s, run, active }: { s: Lab; run: Run; active: CastId | null }) {
+  const rows: RosterRow[] = CAST_RULES.map((c) => {
+    const t = run.trust[c.id];
+    const shared = s.readings.includes(c.id);
+    const held = guarded(s, run, c.id);
+    return {
+      id: c.id,
+      word: held
+        ? "Holding back"
+        : shared
+          ? `${PROFILES[c.id].traits[0]} · Shared`
+          : PROFILES[c.id].traits[0],
+      color: held ? C.coral : shared ? "#7fd1a3" : C.amber,
+      value: t,
+      mood: shared ? "happy" : held ? "sad" : "calm",
+      lit: shared ? 1 : 0.3 + t * 0.7,
+      active: active === c.id,
+    };
+  });
+  return <TeamRoster rows={rows} />;
+}
+
+/** Right: the objective as a checklist, from the investigation so far. */
+export function Objective({ s }: { s: Lab }) {
+  const n = LEVEL4.clues.length;
+  return (
+    <ObjectiveCard
+      text="Find out what is really making the grove sick. Gather clues first, then test your best guesses."
+      steps={[
+        [`1. Look at the glowing markers (${s.looked.length}/${n})`, s.looked.length === n],
+        [`2. Ask each mushroom what it saw (${s.readings.length}/5)`, s.readings.length === 5],
+        ["3. On the clue board, pick 3 likely causes", s.picked.length === 3 || s.tests.length > 0],
+        [`4. Test them until you find the true cause`, s.found],
+      ]}
+    />
+  );
+}
+
+/** One line saying exactly what to do next while gathering clues. */
+export function nextStep(s: Lab, run: Run) {
+  const n = LEVEL4.clues.length;
+  const guarded = CAST_RULES.filter(
+    (c) => !s.readings.includes(c.id) && run.trust[c.id] < T.shareBelow && !s.askedAll,
+  ).length;
+  if (s.looked.length < n)
+    return `Next: walk to a glowing marker in the hollow to look at it (${n - s.looked.length} left). The map shows the hollow.`;
+  if (s.readings.length < 5)
+    return guarded && guarded === 5 - s.readings.length
+      ? "Next: the rest don't trust you enough to share. Use “Who has something we haven't heard?” below."
+      : `Next: walk to a mushroom and hold it to ask what it saw (${5 - s.readings.length} left).`;
+  return "Next: you have every clue. Press “Go to the clue board” below and pick three likely causes.";
+}
+
+/** Right, under the objective: every clue there is, ticked when you hold it. */
+export function CluesCard({ s, run }: { s: Lab; run: Run }) {
+  const have = evidenceFor(s, run).length;
+  const total = run.clues.length + CAST_RULES.length + LEVEL4.clues.length;
+  return (
+    <SideCard
+      title="Clues Collected"
+      right={`${have} / ${total}`}
+      icon={<Search className="h-5 w-5" style={{ color: "#7fd1a3" }} />}
+      className="hidden sm:block"
+    >
+      <div className="max-h-[max(6rem,calc(100dvh-41rem))] space-y-2 overflow-y-auto pr-1">
+        {run.clues.length > 0 && (
+          <Group title="From Level 1">
+            {run.clues.map((id) => (
+              <ClueLine key={id} done title={castRules(id).clue.title} />
+            ))}
+          </Group>
+        )}
+        <Group title="Readings">
+          {CAST_RULES.map((c) => (
+            <ClueLine key={c.id} done={s.readings.includes(c.id)} title={`${c.name}'s reading`} />
+          ))}
+        </Group>
+        <Group title="In the hollow">
+          {LEVEL4.clues.map((c) => {
+            const seen = s.looked.includes(c.id);
+            return <ClueLine key={c.id} done={seen} title={seen ? c.title : "Something strange"} />;
+          })}
+        </Group>
+      </div>
+    </SideCard>
+  );
+}
+
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div>
+      <div className="text-[0.7rem] font-semibold uppercase tracking-wide text-white/50">
+        {title}
+      </div>
+      <ul className="mt-1 space-y-1">{children}</ul>
+    </div>
+  );
+}
+
+function ClueLine({ done, title }: { done: boolean; title: string }) {
+  return (
+    <li className="flex items-center gap-2 text-[0.84rem]">
+      <span
+        className={cn(
+          "grid h-4 w-4 shrink-0 place-items-center rounded-full border",
+          done ? "border-[#7fd1a3] bg-[#7fd1a3] text-[#0B2B2B]" : "border-white/30",
+        )}
+      >
+        {done && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
+      </span>
+      <span className={done ? "" : "text-white/45"}>{title}</span>
+    </li>
+  );
+}
+
+const Chip = ({ children, tone }: { children: ReactNode; tone?: "good" | "bad" }) => (
+  <span
+    className="rounded-full border px-2.5 py-0.5 text-[0.74rem]"
+    style={{
+      borderColor: tone === "good" ? "#7fd1a3" : tone === "bad" ? C.coral : "rgba(255,255,255,0.2)",
+      color: tone === "good" ? "#9be3b8" : tone === "bad" ? "#ffb3a8" : "rgba(247,243,232,0.8)",
+    }}
+  >
+    {children}
+  </span>
+);
+
+/** Bottom: the thing you just looked at, or what the mushroom you asked said. */
+export function DetailCard({ s, run, latest }: { s: Lab; run: Run; latest: Latest }) {
+  if (!latest) return null;
+  let title: string, text: string, chips: ReactNode;
+  if (latest.kind === "field") {
+    const c = LEVEL4.clues.find((x) => x.id === latest.id);
+    if (!c) return null;
+    title = c.title;
+    text = c.text;
+    chips = (
+      <>
+        <Chip tone="good">Clue</Chip>
+        <Chip>Found in the hollow</Chip>
+        <Chip>Not tested yet</Chip>
+      </>
+    );
+  } else {
+    const name = castRules(latest.id).name;
+    const shared = s.readings.includes(latest.id);
+    title = shared ? `${name}'s Reading` : `${name} holds back`;
+    text = shared ? READINGS[latest.id].text : (s.say[latest.id] ?? "");
+    chips = shared ? (
+      <>
+        <Chip tone="good">Clue</Chip>
+        <Chip>Reading</Chip>
+        <Chip>Not tested yet</Chip>
+      </>
+    ) : (
+      <>
+        <Chip tone="bad">No reading</Chip>
+        <Chip>Trust {Math.round(run.trust[latest.id] * 5)} / 5</Chip>
+      </>
+    );
+  }
+  return (
+    <div
+      key={`${latest.kind}-${latest.id}-${s.readings.length}`}
+      className={cn(panel, "animate-rise-in pointer-events-auto px-5 py-4")}
+      style={{ color: C.ivory }}
+    >
+      <div className="flex items-center gap-2">
+        <Sprout className="h-5 w-5" style={{ color: "#7fd1a3" }} />
+        <span className="text-2xl leading-tight" style={serif}>
+          {title}
+        </span>
+      </div>
+      <p className="mt-1.5 text-[0.92rem] leading-snug text-white/85">{text}</p>
+      <div className="mt-3 flex flex-wrap gap-1.5">{chips}</div>
+    </div>
+  );
+}
+
+/** Bottom, while searching: ask the whole grove, or take your clues to the board. Keys 1–2. */
+export function NextPanel({
+  s,
+  relaxed,
+  onAskAll,
+  onBoard,
+}: {
+  s: Lab;
+  relaxed: boolean;
+  onAskAll: () => void;
+  onBoard: () => void;
+}) {
+  const on = useMemo(
+    () => (e: KeyboardEvent) => {
+      if (e.key === "1" && !s.askedAll) onAskAll();
+      if (e.key === "2") onBoard();
+    },
+    [s.askedAll, onAskAll, onBoard],
+  );
+  useKeys(on);
+  return (
+    <div className="pointer-events-auto">
+      <div className="mb-2 text-lg" style={{ ...serif, color: C.ivory }}>
+        What next?
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <ChoiceCard
+          title="“Who has something we haven't heard?”"
+          line={
+            s.askedAll
+              ? "Asked. Even the guarded ones will share now."
+              : "Ask the whole grove. Everyone will share — it costs one test."
+          }
+          disabled={s.askedAll}
+          onClick={onAskAll}
+          tag={relaxed ? <EffectTag good>+ Every voice · − 1 test</EffectTag> : <KeyTag n={1} />}
+        />
+        <ChoiceCard
+          title="Go to the clue board"
+          line="Pick the three likeliest causes, then test them."
+          onClick={onBoard}
+          tag={<KeyTag n={2} />}
+        />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The clue board, over the grove: the clues you hold, and the causes as cards. Pick three
+ * (keys 1–6, Enter to test), then test each one small (keys 1–3) or big.
+ */
+export function Board({
+  s,
+  run,
+  onPick,
+  onTestAll,
+  onTest,
+  onRethink,
+  onGiveUp,
+}: {
+  s: Lab;
+  run: Run;
+  onPick: (c: CauseId) => void;
+  onTestAll: () => void;
+  onTest: (c: CauseId, size: "small" | "big") => void;
+  onRethink: () => void;
+  onGiveUp: () => void;
+}) {
+  const evidence = evidenceFor(s, run);
+  const support = (id: CauseId) => evidence.filter((e) => e.points.includes(id)).length;
+  const shown = causesFor(s.seed);
+  const picked = shown.filter((c) => s.picked.includes(c.id));
+  const left = testsLeft(s);
+  const on = useMemo(
+    () => (e: KeyboardEvent) => {
+      const i = Number(e.key) - 1;
+      if (s.phase === "pick") {
+        if (i >= 0 && i < shown.length) onPick(shown[i].id);
+        if (e.key === "Enter" && s.picked.length === 3) onTestAll();
+      } else if (s.phase === "test" && i >= 0 && i < picked.length && left > 0) {
+        if (!s.tests.some((t) => t.cause === picked[i].id)) onTest(picked[i].id, "small");
+      }
+    },
+    [s, shown, picked, left, onPick, onTestAll, onTest],
+  );
+  useKeys(on);
+  const relaxed = run.relaxed;
+  return (
+    <div className="pointer-events-auto absolute inset-0 z-20 overflow-y-auto p-4">
+      <div
+        className={cn(panel, "mx-auto grid max-w-5xl gap-5 p-5 md:grid-cols-[17rem_1fr]")}
+        style={{ color: C.ivory, background: "rgba(8,28,26,0.93)" }}
+      >
+        <div>
+          <div className="flex items-center gap-2">
+            <Search className="h-5 w-5" style={{ color: "#7fd1a3" }} />
+            <span className="flex-1 text-xl" style={serif}>
+              Clues Collected
+            </span>
+            <span className="text-[0.9rem] tabular-nums text-white/70">{evidence.length}</span>
+          </div>
+          {evidence.length === 0 && (
+            <p className="mt-2 text-[0.85rem] text-white/60">No clues. You'll be guessing.</p>
+          )}
+          <ul className="mt-3 space-y-2">
+            {evidence.map((e) => (
+              <li
+                key={`${e.from}-${e.id}`}
+                className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-[0.82rem]"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-[#7fd1a3] text-[#0B2B2B]">
+                    <Check className="h-2.5 w-2.5" strokeWidth={3} />
+                  </span>
+                  <span className="font-semibold" style={{ color: C.amber }}>
+                    {e.title}
+                  </span>
+                  <span className="ml-auto shrink-0 text-[0.72rem] text-white/50">{e.from}</span>
+                </div>
+                <div className="mt-0.5 pl-6 text-white/80">{e.text}</div>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div>
+          <Eyebrow>
+            {s.phase === "pick"
+              ? `Pick the three likeliest causes · ${s.picked.length}/3`
+              : `Test them · ${left} test${left === 1 ? "" : "s"} left`}
+          </Eyebrow>
+          <div className="mt-1 text-2xl" style={serif}>
+            {s.phase === "pick" ? "What do you think this means?" : "Test small, or test big?"}
+          </div>
+          <p className="mt-1.5 max-w-2xl text-[0.86rem] leading-snug text-white/70">
+            {s.phase === "pick"
+              ? "Read your clues on the left. The number on each card shows how many clues point to it. Pick the three the clues support most, then press Test."
+              : "A small test is safe: if you're wrong, little is lost. A big test is bold, but a wrong one hurts the Heartwood. Test until one cause is confirmed."}
+          </p>
+
+          {s.phase === "pick" ? (
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              {shown.map((c, i) => {
+                const isPicked = s.picked.includes(c.id);
+                const n = support(c.id);
+                return (
+                  <ChoiceCard
+                    key={c.id}
+                    title={c.text}
+                    line={`${n} clue${n === 1 ? "" : "s"} point here`}
+                    picked={isPicked}
+                    disabled={!isPicked && s.picked.length >= 3}
+                    onClick={() => onPick(c.id)}
+                    tag={
+                      <span className="flex items-center gap-1.5 text-white/55">
+                        <kbd className="rounded border border-white/25 px-1.5 text-[0.7rem]">
+                          {i + 1}
+                        </kbd>
+                        {isPicked ? "Picked · press to remove" : "to pick"}
+                      </span>
+                    }
+                  />
+                );
+              })}
+            </div>
+          ) : (
+            <ul className="mt-3 space-y-3">
+              {picked.map((c, i) => {
+                const test = s.tests.find((t) => t.cause === c.id);
+                return (
+                  <li key={c.id} className="rounded-2xl border border-white/10 bg-white/5 p-3">
+                    <div className="flex items-start justify-between gap-2 text-[0.92rem] font-semibold">
+                      <span>{c.text}</span>
+                      <span className="shrink-0 text-[0.72rem] font-normal text-white/50">
+                        {support(c.id)} clue{support(c.id) === 1 ? "" : "s"}
+                      </span>
+                    </div>
+                    {test ? (
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <Chip tone={test.found ? "good" : undefined}>
+                          {test.found ? "True cause" : "Ruled out"}
+                        </Chip>
+                        <Chip>{test.size === "small" ? "Small test" : "Big test"}</Chip>
+                        <p
+                          className={cn(
+                            "w-full text-[0.84rem]",
+                            test.found ? "text-[#9be3b8]" : "text-white/65",
+                          )}
+                        >
+                          {c.result}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                        <ChoiceCard
+                          title="Small, safe test"
+                          line="A small patch. If it's wrong, little is lost."
+                          disabled={left <= 0}
+                          onClick={() => onTest(c.id, "small")}
+                          tag={
+                            relaxed ? (
+                              <EffectTag good>Safe · − 2 Insight if wrong</EffectTag>
+                            ) : (
+                              <KeyTag n={i + 1} />
+                            )
+                          }
+                        />
+                        <ChoiceCard
+                          title="Big test"
+                          line="Bold. If it's wrong, it hurts the Heartwood."
+                          disabled={left <= 0}
+                          onClick={() => onTest(c.id, "big")}
+                          tone={relaxed ? "bad" : "neutral"}
+                          tag={
+                            relaxed ? (
+                              <EffectTag good={false}>Risky · − 10 Insight if wrong</EffectTag>
+                            ) : (
+                              <span className="text-white/55">Click to choose</span>
+                            )
+                          }
+                        />
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+            {s.phase === "pick" ? (
+              <button
+                type="button"
+                disabled={s.picked.length !== 3}
+                onClick={onTestAll}
+                className="rounded-full px-5 py-2 text-sm font-semibold text-[#0B2B2B] disabled:opacity-40"
+                style={{ background: C.amber }}
+              >
+                Test these three <span className="opacity-60">(Enter)</span>
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={onRethink}
+                  className="text-[0.82rem] text-white/70 hover:text-white"
+                >
+                  None of these? Rethink your three
+                </button>
+                <button
+                  type="button"
+                  onClick={onGiveUp}
+                  className="text-[0.82rem] text-white/50 hover:text-white"
+                >
+                  Stop testing
+                </button>
+              </>
+            )}
+          </div>
+          {s.phase === "test" &&
+            !s.tests.some((t) => t.cause === TRUE_CAUSE) &&
+            s.tests.length >= 2 && (
+              <p className="mt-2 text-[0.78rem] text-white/60">
+                Tip: if every test on your list comes back empty, the cause isn't on your list. Look
+                at the clues again.
+              </p>
+            )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Name tags over the things in the hollow: page elements, moved over each one every frame
+ * by `MarkerProjector` (inside the scene). Ticked once you've looked.
+ */
+export function ClueMarkers({
+  s,
+  refs,
+}: {
+  s: Lab;
+  refs: RefObject<Record<string, HTMLDivElement | null>>;
+}) {
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      {LEVEL4.clues.map((c) => {
+        const seen = s.looked.includes(c.id);
+        return (
+          <div
+            key={c.id}
+            ref={(el) => void (refs.current![c.id] = el)}
+            className="absolute left-0 top-0"
+            style={{ visibility: "hidden" }}
+          >
+            <div
+              className="flex w-max items-center gap-1.5 rounded-full border px-3 py-1 text-[0.8rem] backdrop-blur-sm"
+              style={{
+                color: C.ivory,
+                borderColor: seen ? "#7fd1a3" : "rgba(247,243,232,0.35)",
+                background: "rgba(10,32,29,0.78)",
+              }}
+            >
+              {seen ? (
+                <Check className="h-3.5 w-3.5" style={{ color: "#7fd1a3" }} strokeWidth={3} />
+              ) : (
+                <Search className="h-3.5 w-3.5" style={{ color: C.amber }} />
+              )}
+              {c.title}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** How far off a marker still shows. */
+const MARKER_RANGE = 34;
+
+/** Inside the scene: moves each `ClueMarkers` tag over its thing. */
+export function MarkerProjector({
+  clues,
+  refs,
+}: {
+  clues: FieldClue[];
+  refs: RefObject<Record<string, HTMLDivElement | null>>;
+}) {
+  const v = useMemo(() => new THREE.Vector3(), []);
+  useFrame(({ camera, size }) => {
+    for (const c of clues) {
+      const el = refs.current?.[c.id];
+      if (!el) continue;
+      v.set(c.x, heightAt(c.x, c.z) + 2.2, c.z);
+      const far = camera.position.distanceTo(v) > MARKER_RANGE;
+      v.project(camera);
+      if (far || v.z > 1) {
+        el.style.visibility = "hidden";
+        continue;
+      }
+      el.style.visibility = "visible";
+      el.style.transform = `translate(${((v.x + 1) / 2) * size.width}px, ${((1 - v.y) / 2) * size.height}px) translate(-50%, -100%)`;
+    }
+  });
+  return null;
+}

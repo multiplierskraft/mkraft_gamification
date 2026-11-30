@@ -1,0 +1,24 @@
+# Local Postgres for development. Production uses a hosted Postgres (Neon through Vercel).
+#   docker compose up -d      start it
+#   npm run db:migrate        create the tables
+# Port 5433, so it doesn't clash with a Postgres already installed on 5432.
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: grove
+      POSTGRES_PASSWORD: grove
+      POSTGRES_DB: grove
+    ports:
+      - "5433:5432"
+    volumes:
+      - grove-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U grove -d grove"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  grove-pg:

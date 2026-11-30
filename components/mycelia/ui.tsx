@@ -1,0 +1,485 @@
+import { Award, Ghost } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+
+import { cn } from "@/lib/utils";
+
+import { cue } from "./audio";
+import { GLOOM } from "./gloom";
+import { castRules, type CastId } from "./level1";
+import { Portrait } from "./Portraits";
+import { C } from "./palette";
+
+/** Shared pieces every Mycelia level's screens are built from. */
+
+export const panel =
+  "rounded-2xl border border-white/10 bg-[rgba(10,32,29,0.82)] shadow-[0_10px_40px_rgba(0,0,0,0.35)] backdrop-blur-md";
+
+/** The storybook display face for headings. */
+export const serif = { fontFamily: "var(--font-fraunces), Georgia, 'Times New Roman', serif", fontWeight: 600 };
+
+export function Modal({ children, wide }: { children: ReactNode; wide?: boolean }) {
+  return (
+    <div className="absolute inset-0 z-30 grid place-items-center overflow-y-auto bg-black/55 p-4 backdrop-blur-[2px]">
+      <div
+        className={cn(
+          panel,
+          "animate-rise-in my-6 w-full p-6 sm:p-8",
+          wide ? "max-w-2xl" : "max-w-lg",
+        )}
+        style={{ color: C.ivory, background: "rgba(8,28,26,0.92)" }}
+        role="dialog"
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export const Eyebrow = ({ children }: { children: ReactNode }) => (
+  <div
+    className="text-[0.72rem] font-semibold uppercase tracking-[0.18em]"
+    style={{ color: C.amber }}
+  >
+    {children}
+  </div>
+);
+
+export const Primary = ({
+  children,
+  onClick,
+  autoFocus,
+  disabled,
+}: {
+  children: ReactNode;
+  onClick: () => void;
+  autoFocus?: boolean;
+  disabled?: boolean;
+}) => (
+  <button
+    type="button"
+    onClick={() => {
+      cue("click");
+      onClick();
+    }}
+    autoFocus={autoFocus}
+    disabled={disabled}
+    className="rounded-full px-6 py-2.5 text-sm font-semibold text-[#0B2B2B] shadow-[0_0_24px_rgba(242,184,75,0.35)] transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-40"
+    style={{ background: `linear-gradient(180deg, #ffd98a, ${C.amber})` }}
+  >
+    {children}
+  </button>
+);
+
+export function ChoiceButton({
+  label,
+  hint,
+  onClick,
+  disabled,
+  picked,
+}: {
+  label: string;
+  hint?: string;
+  onClick: () => void;
+  disabled?: boolean;
+  picked?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className={cn(
+        "flex items-center gap-2 rounded-full border px-4 py-2 text-left text-[0.92rem] transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+        picked
+          ? "border-[#F2B84B] bg-[#F2B84B]/20"
+          : "border-white/20 bg-white/5 hover:border-[#F2B84B] hover:bg-[#F2B84B]/15",
+      )}
+    >
+      {hint && (
+        <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-white/10 text-[0.7rem] text-white/70">
+          {hint}
+        </span>
+      )}
+      {label}
+    </button>
+  );
+}
+
+export type ToastItem = {
+  key: number;
+  text: string;
+  tone: "good" | "bad" | "neutral";
+  points?: number;
+};
+
+/** What just happened and why: a coaching line, with the points it earned or cost. */
+export function Toast({ item }: { item: ToastItem | null }) {
+  const [shown, setShown] = useState(item);
+  useEffect(() => {
+    if (!item) return;
+    setShown(item);
+    if (item.tone !== "neutral") cue(item.tone);
+    const id = setTimeout(() => setShown(null), 5500);
+    return () => clearTimeout(id);
+  }, [item]);
+  if (!shown) return null;
+  return (
+    <div
+      key={shown.key}
+      className="animate-rise-in pointer-events-none flex max-w-xl items-center gap-3 rounded-full border px-4 py-2 text-sm backdrop-blur-md"
+      style={{
+        color: C.ivory,
+        borderColor:
+          shown.tone === "good"
+            ? "#7fd1a3"
+            : shown.tone === "bad"
+              ? C.coral
+              : "rgba(255,255,255,0.15)",
+        background:
+          shown.tone === "good"
+            ? "rgba(30,80,55,0.7)"
+            : shown.tone === "bad"
+              ? "rgba(90,30,25,0.7)"
+              : "rgba(0,0,0,0.5)",
+      }}
+      role="status"
+    >
+      {shown.points ? (
+        <span
+          className="text-lg font-bold tabular-nums"
+          style={{ color: shown.points > 0 ? "#9be3b8" : "#ffb3a8" }}
+        >
+          {shown.points > 0 ? `+${shown.points}` : shown.points}
+        </span>
+      ) : null}
+      <span>{shown.text}</span>
+    </div>
+  );
+}
+
+export function HintPill({ text }: { text: string }) {
+  return (
+    <p
+      key={text}
+      className="animate-fade-in max-w-xl rounded-full border border-white/10 bg-black/45 px-5 py-2 text-center text-sm backdrop-blur-md"
+      style={{ color: C.ivory }}
+    >
+      {text}
+    </p>
+  );
+}
+
+/** Before a level: what it's about, the goal, and how to play it. */
+export function LevelBrief({
+  level,
+  name,
+  skill,
+  story,
+  goal,
+  how,
+  posts,
+  hidden = [],
+  onStart,
+}: {
+  level: number;
+  name: string;
+  skill: string;
+  story: string[];
+  goal: string;
+  how: [string, string][];
+  /** Why each mushroom is where it is this level. */
+  posts?: Partial<Record<CastId, string>>;
+  /** Ones still hiding: the brief doesn't give their places away. */
+  hidden?: CastId[];
+  onStart: () => void;
+}) {
+  return (
+    <Modal wide>
+      <Eyebrow>
+        Level {level} of 5 · {skill}
+      </Eyebrow>
+      <h1 className="mt-2 text-3xl leading-tight" style={serif}>
+        {name}
+      </h1>
+      {story.map((p) => (
+        <p key={p} className="mt-2.5 text-[0.95rem] leading-relaxed text-white/80">
+          {p}
+        </p>
+      ))}
+      <div
+        className="mt-4 rounded-xl border p-3"
+        style={{ borderColor: `${C.amber}66`, background: `${C.amber}12` }}
+      >
+        <div className="text-xs font-semibold uppercase tracking-wide" style={{ color: C.amber }}>
+          Your goal
+        </div>
+        <p className="mt-1 text-[0.95rem]">{goal}</p>
+      </div>
+      {posts && (
+        <div className="mt-4">
+          <div className="text-xs font-semibold uppercase tracking-wide text-white/60">
+            Where everyone is
+          </div>
+          <ul className="mt-2 grid gap-1.5 sm:grid-cols-2">
+            {(Object.keys(posts) as CastId[]).map((id) => (
+              <li key={id} className="flex items-center gap-2.5 text-[0.84rem] leading-snug">
+                <Portrait id={id} size={32} mood={hidden.includes(id) ? "sad" : "calm"} />
+                <span>
+                  <b>{castRules(id).name}</b>{" "}
+                  <span className="text-white/70">
+                    {hidden.includes(id) ? "Hiding somewhere at the edge of the glade." : posts[id]}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+        {how.map(([title, text]) => (
+          <li key={title} className="rounded-xl border border-white/10 bg-white/5 p-3">
+            <div className="text-sm font-semibold">{title}</div>
+            <div className="text-[0.84rem] leading-snug text-white/70">{text}</div>
+          </li>
+        ))}
+      </ul>
+      {GLOOM[level] && (
+        <div className="mt-4 flex gap-3 rounded-xl border border-[#E86A5A]/40 bg-[rgba(40,12,10,0.5)] p-3">
+          <Ghost className="mt-0.5 h-5 w-5 shrink-0 text-[#ffb3a6]" />
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wide text-[#ffb3a6]">
+              Watch out: {GLOOM[level].creature}
+            </div>
+            <p className="mt-1 text-[0.86rem] leading-snug text-white/80">{GLOOM[level].brief}</p>
+          </div>
+        </div>
+      )}
+      <div className="mt-5 flex justify-end">
+        <Primary
+          onClick={() => {
+            cue("begin");
+            onStart();
+          }}
+          autoFocus
+        >
+          Begin
+        </Primary>
+      </div>
+    </Modal>
+  );
+}
+
+/** After a level: the headline, the numbers, what they mean, and any badge. */
+export function LevelResults({
+  level,
+  name,
+  won,
+  title,
+  line,
+  stats,
+  notes,
+  badge,
+  onNext,
+}: {
+  level: number;
+  name: string;
+  won: boolean;
+  title: string;
+  line: string;
+  stats: [string, string][];
+  notes: ReactNode[];
+  badge?: { name: string; how: string };
+  onNext: () => void;
+}) {
+  useEffect(() => cue(badge ? "badge" : won ? "good" : "bad"), [badge, won]);
+  return (
+    <Modal wide>
+      <Eyebrow>
+        Level {level} · {name} · {won ? "complete" : "over"}
+      </Eyebrow>
+      <h2 className="mt-2 text-3xl leading-tight" style={serif}>
+        {title}
+      </h2>
+      <p className="mt-2 text-[0.95rem] leading-relaxed text-white/80">{line}</p>
+      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {stats.map(([k, v]) => (
+          <div key={k} className="rounded-xl border border-white/10 bg-white/5 p-3 text-center">
+            <div className="text-2xl font-semibold tabular-nums" style={{ color: C.amber }}>
+              {v}
+            </div>
+            <div className="text-[0.75rem] text-white/60">{k}</div>
+          </div>
+        ))}
+      </div>
+      {notes.length > 0 && (
+        <ul className="mt-4 space-y-1.5 text-[0.9rem] text-white/85">
+          {notes.map((n, i) => (
+            <li key={i}>{n}</li>
+          ))}
+        </ul>
+      )}
+      {badge && (
+        <div
+          className="mt-4 flex items-center gap-3 rounded-xl border p-3"
+          style={{ borderColor: `${C.amber}88`, background: `${C.amber}14` }}
+        >
+          <Award className="h-8 w-8 shrink-0" style={{ color: C.amber }} />
+          <div>
+            <div className="font-semibold">Badge earned: {badge.name}</div>
+            <div className="text-[0.82rem] text-white/70">{badge.how}</div>
+          </div>
+        </div>
+      )}
+      <div className="mt-6 flex justify-end">
+        <Primary onClick={onNext} autoFocus>
+          Write in the Spore Log
+        </Primary>
+      </div>
+    </Modal>
+  );
+}
+
+/** One private reflection after each level. It is saved with the run in the profile. */
+export function SporeLogModal({
+  question,
+  help,
+  onDone,
+}: {
+  question: string;
+  help: string;
+  onDone: (reflection?: string) => void;
+}) {
+  const [text, setText] = useState("");
+  return (
+    <Modal>
+      <Eyebrow>Spore Log · private to you</Eyebrow>
+      <h2 className="mt-2 text-2xl leading-tight" style={serif}>
+        {question}
+      </h2>
+      <p className="mt-2 text-[0.88rem] text-white/70">{help}</p>
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        rows={5}
+        autoFocus
+        className="mt-3 w-full rounded-xl border border-white/15 bg-black/30 p-3 text-[0.95rem] text-white outline-none focus:border-[#F2B84B]"
+        style={{ fontFamily: "Caveat, 'Segoe Print', cursive", fontSize: "1.2rem" }}
+        placeholder="Write a few lines…"
+      />
+      <div className="mt-4 flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={() => onDone()}
+          className="text-sm text-white/60 hover:text-white"
+        >
+          Skip
+        </button>
+        <Primary onClick={() => onDone(text.trim() || undefined)}>Save and continue</Primary>
+      </div>
+    </Modal>
+  );
+}
+
+/** Top-left frame for a level's live status: which level, the goal, and the level's own parts. */
+export function LevelHud({
+  level,
+  goal,
+  children,
+}: {
+  level: string;
+  goal: string;
+  children: ReactNode;
+}) {
+  const [n, name] = level.split(" · ");
+  return (
+    <div className={cn(panel, "pointer-events-auto max-w-sm px-4 py-3")} style={{ color: C.ivory }}>
+      <Eyebrow>{n}</Eyebrow>
+      {name && (
+        <div className="text-2xl leading-tight" style={serif}>
+          {name}
+        </div>
+      )}
+      <div className="mt-1.5 text-[0.92rem] font-semibold leading-snug text-white/90">{goal}</div>
+      {children}
+    </div>
+  );
+}
+
+/** The short headline shown while the camera turns to the Heartwood at a level's end. */
+export function EndBanner({ text }: { text: string }) {
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-16 flex justify-center px-4">
+      <p
+        className="animate-rise-in rounded-full border border-white/10 bg-black/45 px-6 py-3 text-center text-lg font-semibold backdrop-blur-md"
+        style={{ color: C.ivory }}
+      >
+        {text}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Asks before something that can't be undone. Yes and No buttons; Escape or a click outside
+ * means No. No is focused first, so Enter doesn't confirm by accident.
+ */
+export function ConfirmDialog({
+  title,
+  text,
+  yes,
+  no = "No, keep going",
+  onYes,
+  onNo,
+}: {
+  title: string;
+  text: string;
+  yes: string;
+  no?: string;
+  onYes: () => void;
+  onNo: () => void;
+}) {
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === "Escape" && onNo();
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [onNo]);
+  // On the page itself, not inside the panel that opened it (which may be narrow or centred).
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[60] grid place-items-center bg-black/60 p-4 text-left backdrop-blur-[2px]"
+      onClick={(e) => e.target === e.currentTarget && onNo()}
+    >
+      <div
+        className={cn(panel, "animate-rise-in w-full max-w-md p-6")}
+        style={{ color: C.ivory, background: "rgba(8,28,26,0.97)" }}
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="confirm-title"
+      >
+        <h2 id="confirm-title" className="text-2xl" style={serif}>
+          {title}
+        </h2>
+        <p className="mt-2 text-[0.95rem] leading-snug text-white/80">{text}</p>
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <button
+            type="button"
+            autoFocus
+            onClick={onNo}
+            className="rounded-full border border-white/20 bg-white/5 px-5 py-2 text-[0.9rem] hover:bg-white/10"
+          >
+            {no}
+          </button>
+          <button
+            type="button"
+            onClick={onYes}
+            className="rounded-full bg-[#d9604f] px-5 py-2 text-[0.9rem] font-semibold text-white hover:bg-[#e2705f]"
+          >
+            {yes}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}

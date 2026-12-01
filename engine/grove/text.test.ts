@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { BRIEFS } from "./briefs";
-import { REPLIES } from "./level1";
+import { CAST_RULES, REPLIES } from "./level1";
 import { TASKS } from "./level5";
 import { replayLevel } from "./replay";
 import { newRun } from "./run";
@@ -40,11 +40,12 @@ describe("content words", () => {
       { seq: 2, type: "invite", payload: { id: "puffball" }, clientTs: 100 },
       { seq: 3, type: "reply", payload: { reply: "risky" }, clientTs: 200 },
     ];
-    const r = withTexts({ "REPLIES.risky.label": "Hmm, risky.", "CAST_RULES.puffball.name": "Puff" }, () =>
+    const r = withTexts({ "CAST_RULES.puffball.asks.risky": "Hmm, risky.", "CAST_RULES.puffball.name": "Puff" }, () =>
       replayLevel(1, newRun(), events),
     );
     expect(r.decisions[0].chosen.text).toBe("Hmm, risky.");
     expect(r.decisions[0].prompt.startsWith("Puff:")).toBe(true);
     expect(REPLIES.find((x) => x.id === "risky")!.label).toBe("That's risky");
+    expect(CAST_RULES.find((c) => c.id === "puffball")!.asks.risky).toBe("That's reckless.");
   });
 });

@@ -7,10 +7,11 @@ import * as THREE from "three";
 import { cn } from "@/lib/utils";
 
 import { GroveWorld, type CastView } from "./GroveWorld";
-import { castViews, LevelEnd, useLevel } from "./level";
+import { castViews, LevelEnd, standingFor, useLevel } from "./level";
 import { castRules, type CastId } from "./level1";
-import { SIDES, canAccord, knot, level3Outcome, newKnot, type Ask, type Side } from "./level3";
-import { AccordPanel, Objective, Roster, TalkPanel, TitleCard } from "./Level3Ui";
+import { ACCORDS, SIDES, accordOpen, canAccord, knot, level3Outcome, newKnot, rotLeft, type Ask, type Side } from "./level3";
+import { AccordPanel, Objective, ProposeButton, Roster, TalkPanel, TitleCard } from "./Level3Ui";
+import { LevelBar } from "./levelbar";
 import { C } from "./palette";
 import { LEVEL3 } from "./placements";
 import type { LevelOutcome, Run } from "./run";
@@ -93,6 +94,21 @@ export function Level3({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
         <>
           {s.phase === "play" && playing && (
             <>
+              <LevelBar
+                level={3}
+                left={rotLeft(s)}
+                what="until the rot reaches the pool"
+                unfinished={
+                  full
+                    ? []
+                    : [
+                        ...(s.revealed.chanterelle < 2 ? [`Chanterelle has ${2 - s.revealed.chanterelle} need${s.revealed.chanterelle === 1 ? "" : "s"} you haven't heard`] : []),
+                        ...(s.revealed.bracket < 2 ? [`Bracket has ${2 - s.revealed.bracket} need${s.revealed.bracket === 1 ? "" : "s"} you haven't heard`] : []),
+                        "the two sides haven't agreed",
+                      ]
+                }
+                onEnd={() => dispatch({ type: "end" })}
+              />
               <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-4">
                 <div className="space-y-3">
                   <TitleCard s={s} />
@@ -110,28 +126,16 @@ export function Level3({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
                 )}
               >
                 <Toast item={s.feed} />
-                {/* Phones: the right column is hidden, so the accord button sits here. */}
+                {/* Always in reach at the bottom too (the right column hides on small screens). */}
                 {canAccord(s) && !s.talking && (
-                  <button
-                    type="button"
-                    onClick={() => setProposing(true)}
-                    className="pointer-events-auto rounded-full px-5 py-2 text-sm font-semibold text-[#0B2B2B] sm:hidden"
-                    style={{ background: C.amber }}
-                  >
-                    Propose an accord
-                  </button>
+                  <div className="w-full max-w-xs sm:hidden">
+                    <ProposeButton onClick={() => setProposing(true)} />
+                  </div>
                 )}
                 {s.talking ? (
                   <TalkPanel s={s} onAsk={onAsk} onLeave={onLeave} />
                 ) : (
-                  <HintPill
-                    text={
-                      hint ??
-                      (canAccord(s)
-                        ? "Both sides have shared a need. Ask more, or propose an accord."
-                        : "Walk up to the pool. Chanterelle holds the east bank, Bracket the west. Walk up to one and hold Space to talk.")
-                    }
-                  />
+                  <HintPill text={hint ?? hintFor(s)} />
                 )}
               </div>
               {proposing && (
@@ -151,6 +155,7 @@ export function Level3({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
               posts={LEVEL3.posts}
               level={3}
               {...BRIEFS[3]}
+              standing={standingFor(3, run)}
               onStart={() => dispatch({ type: "begin" })}
             />
           )}
@@ -161,7 +166,9 @@ export function Level3({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
                 ? "The knot loosens. Water runs to both sides…"
                 : s.accord
                   ? "A deal is made — but the knot is still there."
-                  : "The rot reached the pool."
+                  : s.rot >= 100
+                    ? "The rot reached the pool."
+                    : "You leave the pool. The two sides still disagree."
             }
             results={{
               level: 3,
@@ -171,8 +178,12 @@ export function Level3({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
                 ? "The knot is untangled"
                 : s.accord
                   ? "A deal, not an accord"
-                  : "The rot reached the pool",
-              line: o.summary + ".",
+                  : s.rot >= 100
+                    ? "The rot reached the pool"
+                    : "The knot is still tied",
+              line:
+                o.summary +
+                (full ? "." : ". It follows you as unfinished business: you can still settle it in a later level."),
               stats: [
                 ["Needs found", `${s.revealed.chanterelle + s.revealed.bracket} of 4`],
                 ["Attacks", `${s.attacks}`],
@@ -206,6 +217,19 @@ export function Level3({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
       <PoolAndKnot rot={s.rot} untangled={full} />
     </GroveWorld>
   );
+}
+
+/** What to do next, said once and only while it adds something. */
+function hintFor(s: ReturnType<typeof newKnot>) {
+  const spring = ACCORDS.find((a) => a.id === "spring")!;
+  if (s.revealed.chanterelle === 0 && s.revealed.bracket === 0)
+    return "Chanterelle holds the east bank, Bracket the west. Walk up to one and hold Space to hear its side.";
+  if (accordOpen(s, spring))
+    return "You know what both sides need. Propose an accord when you're ready.";
+  const who = s.revealed.chanterelle < 2 ? "Chanterelle" : "Bracket";
+  return canAccord(s)
+    ? `You could propose a deal now, but you don't know everything yet. ${who} has more to tell you.`
+    : `Now hear the other side: go to ${s.revealed.chanterelle === 0 ? "Chanterelle" : "Bracket"}.`;
 }
 
 /** The pool, the knot of roots around it, and the rot creeping out from the knot. */

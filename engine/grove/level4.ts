@@ -93,7 +93,17 @@ export type Lab = {
   shadow: Shadow;
   feed: { key: number; text: string; tone: "good" | "bad" | "neutral"; points?: number } | null;
   say: Partial<Record<CastId, string>>;
+  /** Time on the level clock, ms, and extra time a facilitator gave. */
+  t: number;
+  extraMs: number;
 };
+
+/** Time left on the level clock, ms (relaxed mode has no limit). */
+export const labLeft = (s: Lab, relaxed: boolean) =>
+  relaxed ? Infinity : T.levelSeconds * 1000 + (s.extraMs ?? 0) - (s.t ?? 0);
+
+/** Most causes you can test at once (you can pick fewer). */
+export const MAX_PICKS = 3;
 
 export const newLab = (run?: Pick<Run, "seed"> | null): Lab => ({
   phase: "brief",
@@ -109,6 +119,8 @@ export const newLab = (run?: Pick<Run, "seed"> | null): Lab => ({
   shadow: { command: 0, avoid: 0, collaborate: 0 },
   feed: null,
   say: {},
+  t: 0,
+  extraMs: 0,
 });
 
 export type LabAction =
@@ -121,7 +133,11 @@ export type LabAction =
   | { type: "toTest" }
   | { type: "rethink" }
   | { type: "test"; cause: CauseId; size: "small" | "big" }
-  | { type: "giveUp" };
+  /** Stop: the level ends with what you know (the cause, if not found, carries forward). */
+  | { type: "giveUp" }
+  /** The level clock (T.levelSeconds); a facilitator's extra time adds to it. */
+  | { type: "tick"; dt: number }
+  | { type: "extend"; ms: number };
 
 const fb = (text: string, tone: "good" | "bad" | "neutral", points?: number) => ({
   key: Date.now() + Math.random(),
@@ -136,6 +152,15 @@ export function lab(s: Lab, a: LabAction, run: Run): Lab {
   switch (a.type) {
     case "begin":
       return { ...s, phase: "gather" };
+    case "tick": {
+      if (s.phase === "brief" || s.phase === "end") return s;
+      const next = { ...s, t: (s.t ?? 0) + a.dt };
+      return labLeft(next, run.relaxed) <= 0 ? { ...next, phase: "end" } : next;
+    }
+    case "extend":
+      return s.phase !== "brief" && s.phase !== "end" && a.ms > 0
+        ? { ...s, extraMs: (s.extraMs ?? 0) + a.ms }
+        : s;
     case "ask": {
       if (s.phase !== "gather" || s.readings.includes(a.id)) return s;
       const name = CAST_RULES.find((c) => c.id === a.id)!.name;
@@ -188,11 +213,11 @@ export function lab(s: Lab, a: LabAction, run: Run): Lab {
     case "pick": {
       if (s.phase !== "pick") return s;
       const has = s.picked.includes(a.cause);
-      if (!has && s.picked.length >= 3) return s;
+      if (!has && s.picked.length >= MAX_PICKS) return s;
       return { ...s, picked: has ? s.picked.filter((c) => c !== a.cause) : [...s.picked, a.cause] };
     }
     case "toTest":
-      return s.phase === "pick" && s.picked.length === 3 ? { ...s, phase: "test" } : s;
+      return s.phase === "pick" && s.picked.length >= 1 ? { ...s, phase: "test" } : s;
     case "rethink":
       // Swap out causes you've already ruled out; tests already run still count.
       return s.phase === "test"
@@ -244,7 +269,7 @@ export function lab(s: Lab, a: LabAction, run: Run): Lab {
       return testsLeft(next) <= 0 ? { ...next, phase: "end" } : next;
     }
     case "giveUp":
-      return { ...s, phase: "end" };
+      return s.phase === "brief" || s.phase === "end" ? s : { ...s, phase: "end" };
   }
 }
 

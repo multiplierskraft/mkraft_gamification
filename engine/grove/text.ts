@@ -13,12 +13,13 @@
  */
 import { BRIEFS } from "./briefs";
 import { LESSON, SPORE_LOG } from "./content";
+import { MENDS } from "./forest";
 import { DISASTER_NAME, GLOOM } from "./gloom";
 import { CAST_RULES, REPLIES } from "./level1";
 import { ECHOES, PHRASES } from "./level2";
 import { ACCORDS, ASKS, SIDES } from "./level3";
 import { CAUSES, READINGS } from "./level4";
-import { TASKS } from "./level5";
+import { MEMORY, TASKS } from "./level5";
 import { LEVEL_NAMES } from "./levelNames";
 import { PERK_KIND, PERK_LIST } from "./perks";
 import { LEVEL1, LEVEL2, LEVEL3, LEVEL4, LEVEL5 } from "./placements";
@@ -44,6 +45,8 @@ const ROOTS: Record<string, unknown> = {
   CAUSES,
   READINGS,
   TASKS,
+  MEMORY,
+  MENDS,
   GLOOM,
   DISASTER_NAME,
   ENDINGS,
@@ -83,6 +86,7 @@ const NOT_WORDS = new Set([
   "tone",
   "type",
   "facing",
+  "owner",
 ]);
 
 type Slot = { parent: Record<string | number, unknown>; key: string | number };

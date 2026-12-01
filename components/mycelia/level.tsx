@@ -1,12 +1,19 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
+import { useContext, useEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 
 import { cue } from "./audio";
+import { RestartLevelContext } from "./back";
+
+import { forestOf } from "@/engine/grove/forest";
+
+import { mendStore } from "./business";
+import { T } from "@/engine/grove/tuning";
 
 import { CAST, type CastMember } from "./cast";
 import type { CastView } from "./GroveWorld";
 import { gloom, healthLost } from "./gloom";
-import type { CastId } from "./level1";
+import { castRules, type CastId } from "./level1";
 import type { Run } from "./run";
+import { mistakeStore } from "./levelbar";
 import { pauseStore, pollControl, record, recording } from "./sync";
 import { EndBanner, LevelResults, SporeLogModal } from "./ui";
 
@@ -18,6 +25,9 @@ import { EndBanner, LevelResults, SporeLogModal } from "./ui";
 
 /** After play: the camera turns to the Heartwood, then the results, then the Spore Log. */
 export type LevelScreen = "play" | "waking" | "results" | "log";
+
+/** The level is under way: past its brief, not yet over (levels name their middle phases differently). */
+const inPlay = (phase: string) => phase !== "brief" && phase !== "end";
 
 /** How long the Heartwood wakes before the results appear. */
 const WAKE_MS = 4200;
@@ -62,6 +72,9 @@ export function useLevel<S extends { phase: string; feed?: Feed }, A>({
   // A facilitator's pause and extra time: asked of the server every few seconds while playing.
   const [paused, setPaused] = useState(false);
   const given = useRef(0);
+  const restart = useContext(RestartLevelContext);
+  const restartRef = useRef(restart);
+  restartRef.current = restart;
   const extendRef = useRef(extend);
   extendRef.current = extend;
   useEffect(() => {
@@ -72,6 +85,17 @@ export function useLevel<S extends { phase: string; feed?: Feed }, A>({
       if (!recording()) return;
       const c = await pollControl();
       if (!live || !c) return;
+      // The facilitator started this level again, or reset the whole game.
+      if (c.ended === "run") {
+        live = false;
+        window.location.reload();
+        return;
+      }
+      if (c.ended === "level") {
+        live = false;
+        restartRef.current?.();
+        return;
+      }
       if (c.paused !== wasPaused) {
         wasPaused = c.paused;
         record(c.paused ? "$pause" : "$resume");
@@ -81,7 +105,7 @@ export function useLevel<S extends { phase: string; feed?: Feed }, A>({
       pauseStore.set({ paused: c.paused, by: c.by });
       // New extra time: the level gets the part it hasn't had yet.
       const more = c.extraMs - given.current;
-      if (more > 0 && extendRef.current && stateRef.current.phase === "play") {
+      if (more > 0 && extendRef.current && inPlay(stateRef.current.phase)) {
         given.current = c.extraMs;
         dispatch(extendRef.current(more));
       } else if (more > 0) given.current = c.extraMs;
@@ -104,7 +128,7 @@ export function useLevel<S extends { phase: string; feed?: Feed }, A>({
     if (blasted) record("$blast");
   }, [blasted]);
 
-  const ticking = !!tick && state.phase === "play" && !paused && !blasted;
+  const ticking = !!tick && inPlay(state.phase) && !paused && !blasted;
   useEffect(() => {
     if (!ticking) return;
     let last = performance.now();
@@ -118,16 +142,26 @@ export function useLevel<S extends { phase: string; feed?: Feed }, A>({
   }, [ticking, dispatch]);
 
   // Every choice feeds the Gloom or shrinks it, from the first to the last of the level.
+  // Creatures still circling at the end of the last level follow you in.
   useEffect(() => {
-    gloom.reset(run.level);
-    return () => gloom.reset(0);
+    gloom.reset(run.level, forestOf(run).gloom);
+    mendStore.reset();
+    mistakeStore.reset(run.level);
+    return () => {
+      gloom.reset(0);
+      mistakeStore.reset(0);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [run.level]);
   const fed = useRef<number | null>(null);
   useEffect(() => {
     const f = state.feed;
     if (!f || f.key === fed.current) return;
     fed.current = f.key;
-    if (screen === "play") gloom.choice(f.tone, (f as { text?: string }).text);
+    if (screen !== "play") return;
+    const text = (f as { text?: string }).text;
+    gloom.choice(f.tone, text);
+    if (f.tone === "bad") mistakeStore.bad(text);
   }, [state.feed, screen]);
 
   // The end: the Heartwood stirs (or doesn't), then the results.
@@ -189,4 +223,57 @@ export function LevelEnd({
   }
   if (life.screen === "log") return <SporeLogModal {...log} onDone={onDone} />;
   return null;
+}
+
+/**
+ * "Where you stand", for a level's brief: what the levels before it left behind, so the story
+ * follows on from what the player actually did.
+ */
+export function standingFor(level: number, run: Run): string[] {
+  const f = forestOf(run);
+  const name = (id: CastId) => castRules(id).name;
+  const out: string[] = [];
+  const heard = run.clues.length;
+  if (level === 2)
+    out.push(
+      run.clues.includes("morel")
+        ? `${heard} of 5 shared in the council, Morel among them. Morel knows where the rot began.`
+        : `${heard} of 5 shared in the council. Morel wasn't one of them, but has seen something since.`,
+    );
+  if (level === 3) {
+    out.push(
+      run.shortcut
+        ? "Your warning arrived word for word: the grove knows the Old Pool is where the rot began."
+        : "Your warning arrived garbled: not everyone is sure why the Old Pool matters.",
+    );
+    const wary = (["chanterelle", "bracket"] as CastId[]).filter((id) => run.trust[id] < T.guardedBelow);
+    if (wary.length)
+      out.push(`${wary.map(name).join(" and ")} ${wary.length === 1 ? "doesn't" : "don't"} trust you much yet: be ready to ask twice.`);
+  }
+  if (level === 4) {
+    out.push(
+      run.accord === "full"
+        ? "Chanterelle and Bracket agreed to reopen the north spring. But the rot is still growing: nobody is sure why."
+        : "Chanterelle and Bracket still disagree, and the rot is still growing.",
+    );
+    out.push(`You hold ${heard} clue${heard === 1 ? "" : "s"} from the council.`);
+  }
+  if (level === 5) {
+    const helpers = CAST.filter((c) => run.trust[c.id] >= T.trustedAt).map((c) => name(c.id));
+    out.push(
+      helpers.length
+        ? `${helpers.join(", ")} trust${helpers.length === 1 ? "s" : ""} you, and will hold the dark back as you work.`
+        : "Nobody trusts you enough yet to hold the dark back unasked.",
+    );
+    out.push(
+      run.accord === "full" || run.causeFound
+        ? "The north spring is the way to get water to the Heartwood, and the grove knows it."
+        : "Nobody is sure yet how to get water to the Heartwood.",
+    );
+  }
+  if (f.gloom > 0) out.push(`${f.gloom} creature${f.gloom === 1 ? "" : "s"} of the Gloom followed you here.`);
+  if (f.blight > 0) out.push(`Rot covers ${f.blight}% of the forest from earlier choices. Good choices here clear it.`);
+  const open = f.threads.filter((t) => t.level < level).length;
+  if (open) out.push(`${open} piece${open === 1 ? "" : "s"} of unfinished business can still be put right here: look for the “!” over a mushroom's name.`);
+  return out;
 }

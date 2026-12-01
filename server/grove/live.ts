@@ -48,20 +48,25 @@ export async function controlFor(me: Player, attemptId: string | null) {
     .from(PW)
     .where(and(isNull(PW.endedAt), appliesTo(me.id, u?.orgId ?? null)));
   let extraMs = 0;
+  // A facilitator reset the level being played, or the whole game, from the admin screen.
+  let ended: "level" | "run" | null = null;
   if (attemptId && /^[0-9a-f-]{36}$/i.test(attemptId)) {
     const [a] = await db()
-      .select({ extraMs: A.extraMs })
+      .select({ extraMs: A.extraMs, status: A.status, runStatus: R.status })
       .from(A)
       .innerJoin(R, eq(R.id, A.runId))
       .where(and(eq(A.id, attemptId), eq(R.userId, me.id)))
       .limit(1);
     extraMs = a?.extraMs ?? 0;
+    if (a?.runStatus === "abandoned") ended = "run";
+    else if (a?.status === "abandoned") ended = "level";
   }
   const scopes = open.map((p) => p.scope);
   return {
     paused: scopes.length > 0,
     by: scopes.includes("all") ? "all" : scopes.includes("org") ? "org" : scopes.length ? "you" : null,
     extraMs,
+    ended,
   };
 }
 

@@ -15,7 +15,7 @@ import {
   type RosterRow,
 } from "./hud";
 import { CAST_RULES, castRules, type CastId } from "./level1";
-import { TASKS, choiceOrder, taskOf, tasksDone, woke, type Choice, type Finale } from "./level5";
+import { TASKS, choiceOrder, memoryOf, taskOf, tasksDone, woke, type Choice, type Finale } from "./level5";
 import { C } from "./palette";
 import type { Mood } from "./Portraits";
 import type { Run } from "./run";
@@ -178,9 +178,9 @@ export function ElderBar({ s, hint }: { s: Finale; hint: string | null }) {
 
 /** Relaxed mode: what each kind of call does to the dark, the light and your energy. */
 const EFFECT_TAG: Record<Choice["quality"], ReactNode> = {
-  good: <EffectTag good>Dark pushed back · + Light</EffectTag>,
-  ok: <EffectTag good>+ Light · costs energy</EffectTag>,
-  bad: <EffectTag good={false}>Dark comes closer</EffectTag>,
+  good: <EffectTag good>Dark pushed back · + Light · − a little energy</EffectTag>,
+  ok: <EffectTag good={false}>Some light · dark keeps coming · − energy</EffectTag>,
+  bad: <EffectTag good={false}>Dark comes closer · little light · − more energy</EffectTag>,
 };
 
 /** Bottom, at a task: the mushroom's line and the calls you can make. Keys 1–3 pick; Esc steps back. */
@@ -215,6 +215,7 @@ export function TaskPanel({
       who={task.at}
       name={`${castRules(task.at).name} · ${task.title}`}
       text={task.prompt}
+      aside={<p className="mt-1.5 text-[0.85rem] italic text-white/65">{memoryOf(task.id, run)}</p>}
       mood="calm"
       label="What do you do?"
       onClose={onClose}

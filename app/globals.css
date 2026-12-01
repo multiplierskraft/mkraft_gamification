@@ -104,6 +104,63 @@
   scrollbar-color: rgba(247, 243, 232, 0.28) transparent;
 }
 
+/* A poor choice: the screen's edge flushes red, then fades. */
+@keyframes rot-flash {
+  0% {
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.animate-rot-flash {
+  animation: rot-flash 1.4s ease-out both;
+}
+
+/* The end of the run: fireworks (a perfect run) and rising light (a strong one). */
+@keyframes firework {
+  0% {
+    transform: translate(0, 0) scale(0.2);
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--dx), var(--dy)) scale(1);
+    opacity: 0;
+  }
+}
+@keyframes launch {
+  0% {
+    transform: translateY(40vh);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+}
+@keyframes rise-light {
+  0% {
+    transform: translateY(0) scale(0.6);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateY(-85vh) scale(1);
+    opacity: 0;
+  }
+}
+
 /* A gentle float, for the Elder's voice. */
 @keyframes float {
   0%,

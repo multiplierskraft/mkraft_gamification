@@ -5,6 +5,9 @@
  * `npm run db:seed -- --force` publishes a fresh copy of the code's words and numbers,
  * replacing any edited version: use it only to undo edits.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { loadEnvConfig } from "@next/env";
 import { desc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -24,6 +27,19 @@ const canonical = (v: unknown): string =>
       ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1)))
       : x,
   );
+
+/**
+ * Words and numbers a release changed, with the value they had before
+ * (scripts/content-upgrades.json). An edited version that still has the old value of one gets the
+ * new one; a value an admin changed is left alone.
+ */
+function upgrades(): { texts: Record<string, string | string[]>; tuning: Record<string, number> } {
+  try {
+    return JSON.parse(readFileSync(join(process.cwd(), "scripts", "content-upgrades.json"), "utf8"));
+  } catch {
+    return { texts: {}, tuning: {} };
+  }
+}
 
 export async function seedContent(url: string, force = false) {
   const client = postgres(url, { prepare: false, max: 1 });
@@ -45,22 +61,38 @@ export async function seedContent(url: string, force = false) {
       const fromCode = latest.label.startsWith("From code");
       const sameAsCode =
         canonical(config.texts) === canonical(texts) && canonical(config.tuning) === canonical(tuning);
-      if (!missing.length && (!fromCode || sameAsCode)) {
+      // What the code changed since, where this version still says what the code used to.
+      const up = upgrades();
+      const wasOld = (k: string) => ([] as string[]).concat(up.texts[k]).includes(config.texts![k]);
+      const oldTexts = Object.keys(up.texts).filter((k) => k in texts && wasOld(k));
+      const storedNumbers = (config.tuning ?? {}) as Record<string, unknown>;
+      const oldNumbers = Object.keys(up.tuning).filter((k) => storedNumbers[k] === up.tuning[k]);
+      if (!missing.length && !oldTexts.length && !oldNumbers.length && (!fromCode || sameAsCode)) {
         console.log(`Content version ${latest.id} is published and up to date.`);
         return;
       }
       if (!fromCode) {
-        // Keys the game no longer has are dropped.
+        // Keys the game no longer has are dropped; edits stay; old code words take the new ones.
         const merged = Object.fromEntries(
-          Object.entries({ ...texts, ...config.texts }).filter(([k]) => k in texts),
+          Object.entries({
+            ...texts,
+            ...config.texts,
+            ...Object.fromEntries(oldTexts.map((k) => [k, texts[k]])),
+          }).filter(([k]) => k in texts),
         );
+        const numbers = {
+          ...storedTuning(config.tuning),
+          ...Object.fromEntries(oldNumbers.map((k) => [k, (tuning as Record<string, number>)[k]])),
+        } as typeof tuning;
         const v = await publishVersion(
           db,
-          `${latest.label} + ${missing.length} new`,
+          `${latest.label} + ${missing.length} new, ${oldTexts.length + oldNumbers.length} updated`,
           merged,
-          storedTuning(config.tuning),
+          numbers,
         );
-        console.log(`Published content version ${v.id}: kept edits, added ${missing.length} new words.`);
+        console.log(
+          `Published content version ${v.id}: kept edits, added ${missing.length} new words, updated ${oldTexts.length} words and ${oldNumbers.length} numbers from the code.`,
+        );
         return;
       }
     }

@@ -18,6 +18,8 @@ export type LiveGloom = GloomState & {
   blasted: number | null;
   /** What each poor choice since the Gloom was last at zero was told: why you were blasted out. */
   fed: string[];
+  /** When the last poor choice was made (performance.now()), for the flash of rot it leaves. */
+  lastBad: number | null;
 };
 
 let state: LiveGloom = {
@@ -29,6 +31,10 @@ let state: LiveGloom = {
   message: null,
   blasted: null,
   fed: [],
+  bad: 0,
+  good: 0,
+  mended: 0,
+  lastBad: null,
 };
 const listeners = new Set<() => void>();
 const set = (next: Partial<LiveGloom>) => {
@@ -43,9 +49,33 @@ export const gloom = {
     listeners.add(l);
     return () => void listeners.delete(l);
   },
-  /** A level begins (or 0: back between levels). */
-  reset: (level: number) =>
-    set({ level, gloom: 0, pending: false, disaster: null, disasters: 0, message: null, blasted: null, fed: [] }),
+  /**
+   * A level begins (or 0: back between levels). `carried`: creatures still following you from
+   * the last level; they circle you from the start.
+   */
+  reset: (level: number, carried = 0) =>
+    set({
+      level,
+      gloom: Math.max(0, Math.min(T.gloomCarryMax, carried)),
+      pending: false,
+      disaster: null,
+      disasters: 0,
+      message:
+        level && carried > 0
+          ? say(
+              `${carried === 1 ? "A creature" : `${carried} creatures`} of the Gloom followed you here from the last level. Good choices will drive ${carried === 1 ? "it" : "them"} off.`,
+              "bad",
+            )
+          : null,
+      blasted: null,
+      fed: [],
+      bad: 0,
+      good: 0,
+      mended: 0,
+      lastBad: null,
+    }),
+  /** Unfinished business was resolved: it clears rot from the forest too. */
+  mended: () => set({ mended: (state.mended ?? 0) + 1 }),
   /**
    * A choice was made: bad feeds the Gloom, good shrinks it. With `T.blastAt` creatures already
    * circling, one more poor choice blasts you out: the level starts again.
@@ -53,6 +83,8 @@ export const gloom = {
   choice: (tone: "good" | "bad" | "neutral", why?: string) => {
     if (!state.level || tone === "neutral" || state.blasted) return;
     const g = GLOOM[state.level];
+    if (tone === "bad") set({ bad: (state.bad ?? 0) + 1, lastBad: performance.now() });
+    else set({ good: (state.good ?? 0) + 1 });
     if (tone === "bad") {
       const fed = why ? [...state.fed, why].slice(-6) : state.fed;
       if (T.blastAt > 0 && state.gloom >= T.blastAt)

@@ -20,10 +20,10 @@ import {
 import { castRules, type CastId } from "./level1";
 import {
   ACCORDS,
-  ASKS,
   SIDES,
   accordOpen,
   accordsFor,
+  askLabel,
   asksFor,
   canAccord,
   type Ask,
@@ -143,58 +143,76 @@ export function Roster({ s, run }: { s: Knot; run: Run }) {
   return <TeamRoster rows={rows} />;
 }
 
-/** Right: the objective as a checklist, and the needs you've uncovered. */
+/** Right: the conflict in one look, the steps to settle it, and the needs you've uncovered. */
 export function Objective({ s, onPropose }: { s: Knot; onPropose: () => void }) {
-  const spring = ACCORDS.find((a) => a.id === "spring")!;
   const found = s.revealed.chanterelle + s.revealed.bracket;
+  const both = s.revealed.chanterelle >= 2 && s.revealed.bracket >= 2;
   return (
     <div className="space-y-3">
       <ObjectiveCard
-        text="Help Chanterelle and Bracket resolve their conflict and clear the knot."
+        text="Chanterelle and Bracket both want the whole pool. Understand both sides, then settle it with an accord that works for both."
         steps={[
-          ["Listen to Chanterelle's side", s.revealed.chanterelle > 0],
-          ["Listen to Bracket's side", s.revealed.bracket > 0],
-          ["Identify what each needs", accordOpen(s, spring)],
-          ["Find a solution together", s.accord === "spring"],
-          ["Clear the rot", s.accord === "spring"],
+          [`Hear Chanterelle's side (${s.revealed.chanterelle}/2 needs)`, s.revealed.chanterelle >= 2],
+          [`Hear Bracket's side (${s.revealed.bracket}/2 needs)`, s.revealed.bracket >= 2],
+          ["Propose an accord that meets both sides' needs", s.accord === "spring"],
         ]}
       />
       <SideCard
-        title="What You've Uncovered"
+        title="The conflict"
         icon={<Search className="h-5 w-5" style={{ color: GREEN }} />}
-        right={`${found} / 4`}
-        className="hidden max-h-[calc(100vh-24rem)] overflow-y-auto sm:block"
+        right={`${found} / 4 needs`}
+        className="hidden max-h-[calc(100vh-26rem)] overflow-y-auto sm:block"
       >
         <div className="space-y-3">
-          {(Object.keys(SIDES) as Side[]).map((side) => (
+          {(Object.keys(SIDES) as Side[]).map((side, i) => (
             <div key={side}>
+              {i === 1 && (
+                <div className="mb-2 text-center text-[0.7rem] font-semibold uppercase tracking-[0.3em] text-white/40">
+                  versus
+                </div>
+              )}
               <div className="text-[0.85rem] font-semibold">
                 {castRules(side).name}{" "}
                 <span className="font-normal text-white/50">· {SIDES[side].roots}</span>
               </div>
-              <div className="text-[0.78rem] text-white/55">Demands: {SIDES[side].position}</div>
+              <div className="text-[0.78rem] text-white/60">
+                <span className="text-white/45">Demands:</span> {SIDES[side].position}
+              </div>
               <ul className="mt-1.5 space-y-1.5">
-                {SIDES[side].needs.map((n, i) => (
-                  <NeedRow key={i} done={i < s.revealed[side]}>
-                    {i < s.revealed[side] ? n : "A need not shared yet"}
+                {SIDES[side].needs.map((n, k) => (
+                  <NeedRow key={k} done={k < s.revealed[side]}>
+                    {k < s.revealed[side] ? n : k === 0 ? "Why? Ask what it needs." : "There's more. Ask again."}
                   </NeedRow>
                 ))}
               </ul>
             </div>
           ))}
         </div>
-        {canAccord(s) && !s.talking && (
-          <button
-            type="button"
-            onClick={onPropose}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-[#0B2B2B] transition-transform hover:-translate-y-0.5"
-            style={{ background: C.amber }}
-          >
-            <Handshake className="h-4 w-4" /> Propose an accord
-          </button>
+        {both && (
+          <p className="mt-3 text-[0.78rem] leading-snug" style={{ color: "#9be3b8" }}>
+            You've heard both sides fully. Look for the deal that meets a need on each side.
+          </p>
         )}
       </SideCard>
+      {canAccord(s) && !s.talking && <ProposeButton onClick={onPropose} className="hidden sm:flex" />}
     </div>
+  );
+}
+
+/** Always in reach once both sides have shared something: open the accord. */
+export function ProposeButton({ onClick, className }: { onClick: () => void; className?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "pointer-events-auto w-full items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold text-[#0B2B2B] shadow-[0_0_24px_rgba(242,184,75,0.35)] transition-transform hover:-translate-y-0.5",
+        className ?? "flex",
+      )}
+      style={{ background: C.amber }}
+    >
+      <Handshake className="h-4 w-4" /> Propose an accord
+    </button>
   );
 }
 
@@ -223,9 +241,21 @@ const ASK_LINE: Record<Ask, string> = {
   yourselves: "Leave them to settle it.",
 };
 
+/** A short, situation-specific tip on how to talk this through: shown only when it adds something. */
+function tipFor(s: Knot, side: Side): string | null {
+  const name = castRules(side).name;
+  if (isHurt(s, side))
+    return `${name} feels attacked. Go back to curiosity: ask what it needs.`;
+  if (s.revealed[side] === 0 && s.trust[side] < T.guardedBelow && !s.warmed[side])
+    return `${name} doesn't trust you yet. Stay curious and patient: it may need asking twice.`;
+  if (s.revealed[side] === 0 && s.warmed[side]) return `${name} is listening now. Ask again.`;
+  if (s.revealed[side] === 1) return "That's one reason. There's usually more under a demand: ask again.";
+  return null;
+}
+
 /**
  * Bottom, in a conversation: what this side says and what you can ask. Keys 1–4 ask,
- * Escape steps away.
+ * Escape steps away. Once it has told you everything, the only thing left is to close.
  */
 export function TalkPanel({
   s,
@@ -239,6 +269,7 @@ export function TalkPanel({
   const side = s.talking;
   // What you last said to this leader, shown above their answer so the exchange reads as one.
   const [asked, setAsked] = useState<{ side: Side; ask: Ask } | null>(null);
+  const heardAll = !!side && s.revealed[side] >= 2;
   const ask = (a: Ask) => {
     if (side) setAsked({ side, ask: a });
     onAsk(a);
@@ -246,77 +277,99 @@ export function TalkPanel({
   useEffect(() => {
     if (!side) return;
     const key = (e: KeyboardEvent) => {
+      if (heardAll) {
+        if (e.key === "1") onLeave();
+        return;
+      }
       const a = asksFor(s.seed, side)[Number(e.key) - 1];
       if (a) ask(a.id);
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [side, onAsk, onLeave]);
+  }, [side, heardAll, onAsk, onLeave]);
   if (!side) return null;
   const name = castRules(side).name;
   const f = sideFeeling(s, side);
+  const other: Side = side === "chanterelle" ? "bracket" : "chanterelle";
+  const otherName = castRules(other).name;
 
   // Relaxed mode names what an ask will do, where the rules make it plain.
   const tag = (ask: Ask) => {
     if (!s.relaxed) return undefined;
-    if (ask !== "need") return <EffectTag good={false}>− Trust ({name})</EffectTag>;
-    if (s.revealed[side] >= 2) return undefined;
+    if (ask !== "need") return <EffectTag good={false}>− Trust ({name}) · rot jumps</EffectTag>;
     if (s.trust[side] < T.guardedBelow && !s.warmed[side]) return <EffectTag good>+ Trust ({name})</EffectTag>;
     return <EffectTag good>+ Understanding</EffectTag>;
   };
 
-  const other: Side = side === "chanterelle" ? "bracket" : "chanterelle";
-  const heard = s.revealed[side];
-  const next =
-    heard >= 2
-      ? s.revealed[other] >= 2
-        ? "You know what both sides need. Step away and propose an accord on the right."
-        : `You've heard everything ${name} needs. Step away and talk to ${castRules(other).name} next.`
-      : s.trust[side] < T.guardedBelow && !s.warmed[side] && heard === 0
-        ? `${name} is guarded. Ask what they need: they may need asking twice before they open up.`
-        : `${name} has shared ${heard} of 2 needs. Keep asking what they need, and why.`;
-  const said = asked?.side === side ? ASKS.find((a) => a.id === asked.ask) : null;
+  const said = asked?.side === side ? askLabel(side, asked.ask) : null;
+  const tip = heardAll ? null : tipFor(s, side);
+  const line = heardAll && !isHurt(s, side) ? SIDES[side].heard : (s.say[side] ?? SIDES[side].position);
 
   return (
     <Dialogue
       who={side}
-      text={`“${s.say[side] ?? SIDES[side].position}”`}
+      text={`“${line}”`}
       mood={f.mood}
       onClose={onLeave}
-      label={`Your question to ${name}`}
+      label={heardAll ? `You know what ${name} needs` : `Your question to ${name}`}
       aside={
         <div className="mt-1.5 space-y-1 text-[0.8rem] text-white/60">
           <div>
-            {SIDES[side].roots} · <span style={{ color: f.color }}>{f.word}</span>
+            {SIDES[side].roots} · <span style={{ color: f.color }}>{f.word}</span> · needs heard{" "}
+            {s.revealed[side]}/2
           </div>
           {said && (
             <div className="text-white/55">
-              <span className="font-semibold uppercase tracking-wide text-[#F2B84B]/80">You asked:</span> “{said.label}”
+              <span className="font-semibold uppercase tracking-wide text-[#F2B84B]/80">You asked:</span> “{said}”
             </div>
           )}
         </div>
       }
       note={
-        <>
-          <b style={{ color: C.amber }}>Next:</b> {next}
-        </>
+        tip ? (
+          <>
+            <b style={{ color: C.amber }}>How to talk this through:</b> {tip}
+          </>
+        ) : undefined
       }
     >
-      {asksFor(s.seed, side).map((a, i) => (
+      {heardAll ? (
         <ChoiceCard
           row
-          key={a.id}
-          n={i + 1}
-          title={`“${a.label}”`}
-          line={ASK_LINE[a.id]}
-          onClick={() => ask(a.id)}
-          tag={tag(a.id)}
-          tone={s.relaxed && a.id !== "need" ? "bad" : "neutral"}
+          n={1}
+          title={
+            s.revealed[other] >= 2
+              ? "“Thank you. I think there's a way that works for you both.”"
+              : `“Thank you. Now I need to hear ${otherName}'s side.”`
+          }
+          line={s.revealed[other] >= 2 ? "Step away, then propose an accord." : `Step away and go to ${otherName}.`}
+          onClick={onLeave}
         />
-      ))}
+      ) : (
+        asksFor(s.seed, side).map((a, i) => (
+          <ChoiceCard
+            row
+            key={a.id}
+            n={i + 1}
+            title={`“${askLabel(side, a.id)}”`}
+            line={ASK_LINE[a.id]}
+            onClick={() => ask(a.id)}
+            tag={tag(a.id)}
+            tone={s.relaxed && a.id !== "need" ? "bad" : "neutral"}
+          />
+        ))
+      )}
     </Dialogue>
   );
+}
+
+/** Why a deal can't be offered yet: whose need you haven't heard. */
+function missingFor(s: Knot, a: (typeof ACCORDS)[number]) {
+  const left = (a.needs ?? []).filter((n) => s.revealed[n.side] <= n.need);
+  return left.length
+    ? `First hear more from ${left.map((n) => castRules(n.side).name).join(" and ")}: you don't know enough to offer this yet.`
+    : "You need to learn more first.";
 }
 
 /** Over everything: pick the deal to put to both sides. Keys 1–3 pick, Escape closes. */
@@ -348,7 +401,7 @@ export function AccordPanel({
         <Eyebrow>Propose an accord</Eyebrow>
         <p className="mt-2 text-[0.9rem] text-white/75">
           Pick the deal you put to both sides. A deal only becomes an accord if it meets what each
-          side needs.
+          side really needs: look at the needs you've heard.
         </p>
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           {accordsFor(s.seed).map((a, i) => {
@@ -358,7 +411,7 @@ export function AccordPanel({
               <ChoiceCard
                 key={a.id}
                 title={a.label}
-                line={open ? undefined : "You need to learn more first."}
+                line={open ? undefined : missingFor(s, a)}
                 disabled={!open}
                 onClick={() => onPick(a.id)}
                 tone={s.relaxed && !meets ? "bad" : "neutral"}

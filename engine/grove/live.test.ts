@@ -29,8 +29,8 @@ describe("pause", () => {
   });
 
   it("counts a pause longer than allowed as play time", () => {
-    const events = [ev(1, "start", 0), ev(2, "$pause", 60_000), ev(3, "$resume", 660_000)];
-    const r = replayLevel(1, run(), events, { endTs: 660_000, maxPauseMs: 0 });
+    const events = [ev(1, "start", 0), ev(2, "$pause", 60_000), ev(3, "$resume", 60_000 + council)];
+    const r = replayLevel(1, run(), events, { endTs: 60_000 + council, maxPauseMs: 0 });
     expect(r.ended).toBe(true);
     expect((r.state as Council).endReason).toBe("time");
     expect(r.issues.some((i) => i.includes("pause longer than allowed"))).toBe(true);

@@ -5,24 +5,24 @@
 export const SPORE_LOG: Record<number, { question: string; help: string }> = {
   1: {
     question: "When did you make it safe for someone to disagree?",
-    help: "Think of today's council, or a real meeting at work. What did you do, or what could you have done?",
+    help: "Think of today's council, or a real meeting at work, in class or in a group project. What did you do, or what could you have done?",
   },
   2: {
     question: "Where did I assume understanding instead of checking it?",
-    help: "Think of the relay, or a message you sent at work that came back changed.",
+    help: "Think of the relay, or a message you sent (at work, at college or in a group chat) that came back changed.",
   },
   3: {
     question: "What conflict did I avoid or inflame? What would curiosity have looked like?",
-    help: "Think of the knot, or a disagreement at work you'd handle differently now.",
+    help: "Think of the knot, or a real disagreement you'd handle differently now.",
   },
   4: {
     question: "Whose information did I overlook? How did I invite different thinking?",
-    help: "Think of the clue board, or a problem at work you solved with too few voices.",
+    help: "Think of the clue board, or a real problem you tried to solve with too few voices.",
   },
   5: {
     question:
-      "What did we achieve together that no one could alone? What will I carry back to my team?",
-    help: "This is the last entry. Write one thing you'll try at work this week.",
+      "What did we achieve together that no one could alone? What will I take with me?",
+    help: "This is the last entry. Write one thing you'll try this week, wherever you work or study.",
   },
 };
 

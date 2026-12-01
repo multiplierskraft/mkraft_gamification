@@ -46,9 +46,16 @@ export const TUNING_SPEC: TuningSpec[] = [
   n("Run", "bloomAt", 80, "Health needed for the Bloom ending (Level 5 must be won too)", 0, 100),
   n("Run", "recoverAt", 50, "Health needed for the Recovers ending", 0, 100),
   n("Run", "relaxedPace", 0.5, "Relaxed mode: speed of the rot and the Long Dark (1 = normal)", 0.1, 1, { int: false }),
+  n("Run", "levelSeconds", 900, "Every level's clock, seconds (Level 3's rot and Level 5's dark are timed to it)", 60, 3600),
+  n("Run", "mistakeWarnAt", 3, "Poor choices in a level before the game warns you and offers a restart (0 = never)", 0, 10),
+  n("Run", "gloomCarryMax", 2, "Most Gloom creatures that follow you into the next level", 0, 10),
+  n("Run", "blightPerMistake", 2, "Forest rot added by a poor choice, %", 0, 20),
+  n("Run", "blightPerDisaster", 8, "Forest rot added by a disaster, %", 0, 40),
+  n("Run", "blightHealGood", 1, "Forest rot cleared by a good choice, %", 0, 20),
+  n("Run", "blightHealMend", 6, "Forest rot cleared by resolving unfinished business, %", 0, 40),
 
   // ── Level 1 ──
-  n("Level 1 · Safe Soil", "councilSeconds", 360, "Council clock, seconds", 30, 1800),
+  n("Level 1 · Safe Soil", "councilSeconds", 900, "Council clock, seconds", 30, 3600),
   n("Level 1 · Safe Soil", "silentSeconds", 12, "Seconds a shut-down mushroom stays silent", 1, 120),
   n("Level 1 · Safe Soil", "l1FirstTryPoints", 10, "Points: a mushroom glows on the first try", -50, 100),
   n("Level 1 · Safe Soil", "l1RetryPoints", 5, "Points: a mushroom glows after a retry", -50, 100),
@@ -71,7 +78,7 @@ export const TUNING_SPEC: TuningSpec[] = [
 
   // ── Level 3 ──
   n("Level 3 · Knot & Rot", "rotStart", 10, "Rot at the start, %", 0, 90),
-  n("Level 3 · Knot & Rot", "rotPerSecond", 0.55, "Rot spread per second, %", 0.05, 5, { int: false }),
+  n("Level 3 · Knot & Rot", "rotPerSecond", 0.1, "Rot spread per second, % (0.1 from 10% = 15 minutes)", 0.02, 5, { int: false }),
   n("Level 3 · Knot & Rot", "rotJumpUnfair", 15, "Rot jump: “That's not fair”", 0, 50),
   n("Level 3 · Knot & Rot", "rotJumpSplit", 8, "Rot jump: “Just split it”", 0, 50),
   n("Level 3 · Knot & Rot", "rotJumpWalkAway", 12, "Rot jump: “Sort it out yourselves”", 0, 50),
@@ -99,11 +106,12 @@ export const TUNING_SPEC: TuningSpec[] = [
   n("Level 4 · Spore Logic", "l4BigMissEnergy", 4, "Energy lost per big miss", 0, 30),
 
   // ── Level 5 ──
-  n("Level 5 · Heartwood Accord", "longDarkSeconds", 180, "Long Dark: seconds to reach the Heartwood", 30, 900),
-  n("Level 5 · Heartwood Accord", "darkStart", 0.18, "Long Dark at the start (0–1)", 0, 0.9, { int: false }),
+  n("Level 5 · Heartwood Accord", "longDarkSeconds", 900, "Long Dark: seconds to reach the Heartwood", 30, 3600),
+  n("Level 5 · Heartwood Accord", "darkStart", 0, "Long Dark at the start (0–1)", 0, 0.9, { int: false }),
   n("Level 5 · Heartwood Accord", "trustedAt", 0.8, "Trust at which a mushroom holds back the dark unasked", 0, 1, { int: false }),
-  n("Level 5 · Heartwood Accord", "helperHeadStart", 0.03, "Dark held back at the start per trusting mushroom", 0, 0.2, { int: false }),
-  n("Level 5 · Heartwood Accord", "helperSlow", 0.12, "Dark slowed per trusting mushroom (fraction)", 0, 0.5, { int: false }),
+  n("Level 5 · Heartwood Accord", "helperHeadStart", 0, "Dark held back at the start per trusting mushroom", 0, 0.2, { int: false }),
+  n("Level 5 · Heartwood Accord", "helperSlow", 0, "Dark slowed per trusting mushroom (fraction; 0 keeps the clock at 15 minutes)", 0, 0.5, { int: false }),
+  n("Level 5 · Heartwood Accord", "helperPushBack", 0.02, "Dark pushed back per trusting mushroom each time a task is done", 0, 0.2, { int: false }),
   n("Level 5 · Heartwood Accord", "darkRateFloor", 0.35, "Slowest the dark can be made to move (fraction)", 0.05, 1, { int: false }),
   n("Level 5 · Heartwood Accord", "tiredBelow", 30, "Energy below which the Elder is tired", 0, 100),
   n("Level 5 · Heartwood Accord", "tiredPace", 1.3, "How much faster the dark moves when tired", 1, 3, { int: false }),
@@ -139,6 +147,13 @@ export type Tuning = {
   bloomAt: number;
   recoverAt: number;
   relaxedPace: number;
+  levelSeconds: number;
+  mistakeWarnAt: number;
+  gloomCarryMax: number;
+  blightPerMistake: number;
+  blightPerDisaster: number;
+  blightHealGood: number;
+  blightHealMend: number;
   councilSeconds: number;
   silentSeconds: number;
   l1FirstTryPoints: number;
@@ -187,6 +202,7 @@ export type Tuning = {
   trustedAt: number;
   helperHeadStart: number;
   helperSlow: number;
+  helperPushBack: number;
   darkRateFloor: number;
   tiredBelow: number;
   tiredPace: number;

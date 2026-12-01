@@ -4,7 +4,7 @@
  * coach's AI-written summary when there is one. Drawn with jsPDF (loaded only when asked for),
  * so it's real, selectable text rather than a picture.
  */
-import { LESSON } from "@/engine/grove/content";
+import { LESSON, SPORE_LOG } from "@/engine/grove/content";
 
 import { totalScore } from "./leaderboard";
 import { RANKS } from "./profiles";
@@ -168,7 +168,7 @@ export async function reportPdf(run: Run, name: string, summary: string | null) 
   const ringColor = finished ? ENDING_COLOR[ending] : AMBER;
   const won = run.results.filter((r) => r.won).length;
   fill(FOREST);
-  doc.rect(0, 0, W, 86, "F");
+  doc.rect(0, 0, W, 96, "F");
   // Fireflies and soft glows.
   alpha(0.12);
   fill(AMBER);
@@ -184,22 +184,23 @@ export async function reportPdf(run: Run, name: string, summary: string | null) 
   for (const [fx, fy, r] of flies) doc.circle(fx, fy, r, "F");
   alpha(1);
 
-  if (logo) doc.addImage(logo, "PNG", W - M - 22, 5, 22, 10.6);
+  // The MultipliersKraft logo leads the report, top left.
+  if (logo) doc.addImage(logo, "PNG", M, 5, 31, 15);
   font("helvetica", "bold", 8.5);
   color(AMBER);
   doc.setCharSpace(0.8);
-  text("TREE OF LIFE  ·  THE TRUST GROVE", M, 18);
+  text("TREE OF LIFE  ·  THE TRUST GROVE", M, 28);
   doc.setCharSpace(0);
   font("times", "normal", 15);
   color(IVORY);
-  text("Leadership report for", M, 31);
+  text("Leadership report for", M, 41);
   font("times", "bold", 32);
   color(AMBER);
   const nameLines = wrap(name, 118);
-  text(nameLines[0], M, 45);
+  text(nameLines[0], M, 55);
   font("helvetica", "normal", 9.5);
   color(hex("#bfd6d0"));
-  text(new Date().toLocaleDateString(undefined, { dateStyle: "long" }), M, 54);
+  text(new Date().toLocaleDateString(undefined, { dateStyle: "long" }), M, 64);
 
   // Rank pill.
   const rank = RANKS[Math.min(won, RANKS.length - 1)];
@@ -208,16 +209,16 @@ export async function reportPdf(run: Run, name: string, summary: string | null) 
   fill(FOREST2);
   stroke(AMBER);
   doc.setLineWidth(0.4);
-  doc.roundedRect(M, 60, pw, 8.5, 4.2, 4.2, "FD");
+  doc.roundedRect(M, 70, pw, 8.5, 4.2, 4.2, "FD");
   color(AMBER);
-  text(rank, M + 6, 65.8);
+  text(rank, M + 6, 75.8);
   font("helvetica", "normal", 9);
   color(hex("#bfd6d0"));
-  text(`${won} of 5 levels won`, M + pw + 4, 65.8);
+  text(`${won} of 5 levels won`, M + pw + 4, 75.8);
 
   // Heartwood ring.
   const cx = 168;
-  const cy = 44;
+  const cy = 54;
   const R = 22;
   doc.setLineWidth(4.2);
   doc.setLineCap("round");
@@ -240,7 +241,7 @@ export async function reportPdf(run: Run, name: string, summary: string | null) 
   text("HEARTWOOD / 100", cx, cy + 9, { align: "center" });
 
   // Ending banner.
-  y = 76;
+  y = 86;
   const e = finished
     ? ENDINGS[ending]
     : {
@@ -334,10 +335,10 @@ export async function reportPdf(run: Run, name: string, summary: string | null) 
     const skill = r ? Object.values(r.skills)[0] : undefined;
     font("helvetica", "normal", 9.5);
     const body = wrap(r ? r.summary : finished ? "Not played in this run." : "Still ahead of you.", CW - 62);
-    font("helvetica", "italic", 9);
-    const log = r?.reflection ? wrap(`Spore Log: “${r.reflection}”`, CW - 20) : [];
+    // (What they wrote is in "Your journal", below.)
+    const log: string[] = [];
     font("helvetica", "normal", 8.5);
-    const lesson = wrap(`At work: ${LESSON[l.n]}`, CW - 20);
+    const lesson = wrap(`Take with you: ${LESSON[l.n]}`, CW - 20);
     const ch = 17 + body.length * 4.6 + (log.length ? log.length * 4.3 + 2 : 0) + lesson.length * 4 + 3;
     ensure(ch + 4);
     fill(PAPER);
@@ -400,6 +401,58 @@ export async function reportPdf(run: Run, name: string, summary: string | null) 
     color(c);
     doc.text(lesson, M + 8, yy + 0.5);
     y += ch + 4;
+  }
+
+  // ── Your journal ─────────────────────────────────────────────────────────
+  // What the player wrote after each level, under the question they were asked.
+  const journal = LEVELS.filter((l) => run.results.some((r) => r.level === l.n));
+  if (journal.length) {
+    y += 5;
+    heading("Your journal", hex("#8A6BBE"));
+    font("helvetica", "normal", 8.5);
+    color(MUTED);
+    text("In your own words: what you wrote in the Spore Log after each level.", M, y);
+    y += 6;
+    for (const l of journal) {
+      const r = run.results.find((x) => x.level === l.n)!;
+      font("helvetica", "bold", 9.5);
+      const q = wrap(`Level ${l.n} · ${SPORE_LOG[l.n].question}`, CW - 8);
+      font("times", "italic", 11);
+      const a = wrap(r.reflection ? `“${r.reflection}”` : "Nothing written for this level.", CW - 8);
+      const h = q.length * 4.4 + a.length * 5 + 7;
+      ensure(h + 2);
+      fill(PAPER);
+      stroke(LINE);
+      doc.setLineWidth(0.3);
+      doc.roundedRect(M, y, CW, h, 2.5, 2.5, "FD");
+      fill(LEVEL_COLOR[l.n]);
+      doc.roundedRect(M, y, 1.6, h, 0.8, 0.8, "F");
+      font("helvetica", "bold", 9.5);
+      color(INK);
+      doc.text(q, M + 5, y + 5.5);
+      font("times", "italic", 11);
+      color(r.reflection ? hex("#33413d") : MUTED);
+      doc.text(a, M + 5, y + 5.5 + q.length * 4.4 + 1);
+      y += h + 3;
+    }
+  }
+
+  // ── What you learned ─────────────────────────────────────────────────────
+  if (played) {
+    y += 5;
+    heading("What you learned", hex("#4caf7d"));
+    for (const l of LEVELS.filter((x) => run.results.some((r) => r.level === x.n))) {
+      font("helvetica", "normal", 9.5);
+      const ls = wrap(LESSON[l.n], CW - 34);
+      ensure(ls.length * 4.6 + 3);
+      font("helvetica", "bold", 9);
+      color(LEVEL_COLOR[l.n]);
+      text(l.skill, M, y);
+      font("helvetica", "normal", 9.5);
+      color(INK);
+      doc.text(ls, M + 34, y);
+      y += ls.length * 4.6 + 2.5;
+    }
   }
 
   // ── Badges ────────────────────────────────────────────────────────────────

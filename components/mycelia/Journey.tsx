@@ -25,6 +25,7 @@ import { PERKS } from "./perks";
 import { C } from "./palette";
 import { LEVEL_INFO } from "./profiles";
 import { BADGES, LEVELS, badgesOf, type Run } from "./run";
+import { SPORE_LOG } from "@/engine/grove/content";
 import { Eyebrow, panel, serif } from "./ui";
 
 /** Each badge's emblem and colour. */
@@ -328,8 +329,57 @@ export function ProgressPage({
             </button>
           </section>
         </div>
+        {run && done > 0 && <JournalList run={run} className="mt-4" />}
       </div>
     </div>
+  );
+}
+
+/**
+ * The player's own journal: what they wrote in the Spore Log after each level, under the question
+ * they were asked. Shown on the Progress page, on the final screen and in the report.
+ */
+export function JournalList({ run, className }: { run: Run; className?: string }) {
+  const played = LEVELS.filter((l) => run.results.some((r) => r.level === l.n));
+  const written = run.results.filter((r) => r.reflection).length;
+  return (
+    <section className={cn(panel, "p-5", className)}>
+      <h2 className="flex items-center justify-between gap-2.5 text-xl" style={serif}>
+        <span className="flex items-center gap-2.5">
+          <BookOpen className="h-6 w-6" style={{ color: C.amber }} /> Your Journal
+        </span>
+        <span className="text-[0.85rem] tabular-nums text-white/55">
+          {written} of {played.length} written
+        </span>
+      </h2>
+      <p className="mt-1 text-[0.82rem] text-white/55">
+        What you wrote in the Spore Log after each level. Your facilitator can read it too, and your report is
+        built from it.
+      </p>
+      <ol className="mt-3 grid gap-2 md:grid-cols-2">
+        {played.map((l) => {
+          const r = run.results.find((x) => x.level === l.n)!;
+          return (
+            <li key={l.n} className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-3">
+              <div className="text-[0.72rem] font-semibold uppercase tracking-wide text-[#F2B84B]/85">
+                Level {l.n} · {l.name}
+              </div>
+              <div className="mt-0.5 text-[0.88rem] font-semibold leading-snug">{SPORE_LOG[l.n].question}</div>
+              {r.reflection ? (
+                <p
+                  className="mt-1.5 whitespace-pre-line text-[1.05rem] leading-snug text-white/85"
+                  style={{ fontFamily: "Caveat, 'Segoe Print', cursive" }}
+                >
+                  “{r.reflection}”
+                </p>
+              ) : (
+                <p className="mt-1.5 text-[0.82rem] italic text-white/40">Nothing written for this level.</p>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }
 

@@ -201,8 +201,11 @@ export function LevelBrief({
   how,
   posts,
   hidden = [],
+  standing = [],
   onStart,
 }: {
+  /** Where things stand coming into this level, from the run. */
+  standing?: string[];
   level: number;
   name: string;
   skill: string;
@@ -228,6 +231,16 @@ export function LevelBrief({
           {p}
         </p>
       ))}
+      {standing.length > 0 && (
+        <div className="mt-3 rounded-xl border border-white/10 bg-white/5 p-3">
+          <div className="text-xs font-semibold uppercase tracking-wide text-white/60">Where you stand</div>
+          <ul className="mt-1 space-y-0.5 text-[0.86rem] leading-snug text-white/80">
+            {standing.map((x) => (
+              <li key={x}>· {x}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div
         className="mt-4 rounded-xl border p-3"
         style={{ borderColor: `${C.amber}66`, background: `${C.amber}12` }}
@@ -291,6 +304,27 @@ export function LevelBrief({
   );
 }
 
+/** Badges won in the level just played, before the run is saved: so the top bar lights them at once. */
+let fresh: string[] = [];
+const badgeListeners = new Set<() => void>();
+export const badgeStore = {
+  get: () => fresh,
+  add(id: string) {
+    if (fresh.includes(id)) return;
+    fresh = [...fresh, id];
+    badgeListeners.forEach((l) => l());
+  },
+  clear() {
+    if (!fresh.length) return;
+    fresh = [];
+    badgeListeners.forEach((l) => l());
+  },
+  subscribe(l: () => void) {
+    badgeListeners.add(l);
+    return () => void badgeListeners.delete(l);
+  },
+};
+
 /** After a level: the headline, the numbers, what they mean, and any badge. */
 export function LevelResults({
   level,
@@ -314,6 +348,9 @@ export function LevelResults({
   onNext: () => void;
 }) {
   useEffect(() => cue(badge ? "badge" : won ? "good" : "bad"), [badge, won]);
+  useEffect(() => {
+    if (badge) badgeStore.add(badge.name);
+  }, [badge]);
   return (
     <Modal wide>
       <Eyebrow>
@@ -361,7 +398,7 @@ export function LevelResults({
   );
 }
 
-/** One private reflection after each level. It is saved with the run in the profile. */
+/** One journal entry after each level, saved with the run: the player, the report and the facilitator see it. */
 export function SporeLogModal({
   question,
   help,
@@ -374,11 +411,14 @@ export function SporeLogModal({
   const [text, setText] = useState("");
   return (
     <Modal>
-      <Eyebrow>Spore Log · private to you</Eyebrow>
+      <Eyebrow>Spore Log · your journal</Eyebrow>
       <h2 className="mt-2 text-2xl leading-tight" style={serif}>
         {question}
       </h2>
       <p className="mt-2 text-[0.88rem] text-white/70">{help}</p>
+      <p className="mt-1 text-[0.78rem] text-white/45">
+        It goes into your final report and its reflection. Your facilitator can read it too.
+      </p>
       <textarea
         value={text}
         onChange={(e) => setText(e.target.value)}

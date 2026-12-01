@@ -28,6 +28,10 @@ export type CastRules = {
   /** Loud ones only: how they cut in on a quiet one. */
   interrupt?: string;
   clue: { title: string; text: string };
+  /** How the Elder's replies are worded to this mushroom (so no two conversations sound alike). */
+  asks: Record<ReplyId, string>;
+  /** What it says when you're curious: the "more" or "why" it was asked for. */
+  answers: { more: string; why: string };
 };
 
 export const CAST_RULES: CastRules[] = [
@@ -39,6 +43,17 @@ export const CAST_RULES: CastRules[] = [
     thanks: "Thank you. Nobody ever asked me before.",
     hurt: "…Never mind. Forget I said anything.",
     clue: { title: "Where it began", text: "The rot started near the old west pool." },
+    asks: {
+      more: "What did you notice at the old pool?",
+      why: "What makes you think it started there?",
+      risky: "That sounds like a long shot.",
+      notnow: "Let's park that for now.",
+      gotit: "Thanks. I'll look into the pool myself.",
+    },
+    answers: {
+      more: "The water there stopped moving last spring. That's when the first grey spots appeared.",
+      why: "I pass it every night. The rot is thickest right at the pool's edge, and thins out from there.",
+    },
   },
   {
     id: "inkcap",
@@ -48,6 +63,17 @@ export const CAST_RULES: CastRules[] = [
     thanks: "The count is highest in the north, not the east. I wrote it all down.",
     hurt: "…Okay. I'll keep my numbers to myself.",
     clue: { title: "Spore count", text: "Highest on the north roots, not the east." },
+    asks: {
+      more: "Can you walk me through your numbers?",
+      why: "What doesn't match what everyone says?",
+      risky: "Are you sure your counts are right?",
+      notnow: "Can we come back to the numbers later?",
+      gotit: "Leave the counting to me from now on.",
+    },
+    answers: {
+      more: "I count the same patch at the same hour every night. The numbers climb on one side only.",
+      why: "Everyone blames the east roots. But the east counts are low. It's the other side that's high.",
+    },
   },
   {
     id: "bracket",
@@ -57,6 +83,17 @@ export const CAST_RULES: CastRules[] = [
     thanks: "It was my idea to block it. I've been ashamed to say so.",
     hurt: "…I knew I should have stayed quiet.",
     clue: { title: "Old water", text: "The north spring once fed the whole grove." },
+    asks: {
+      more: "Go on. What happened with the spring?",
+      why: "Why do you think it was a mistake?",
+      risky: "Then blocking it was a bad call.",
+      notnow: "We'll talk about the spring another day.",
+      gotit: "Don't worry about the spring. I'll deal with it.",
+    },
+    answers: {
+      more: "We piled stones in the channel to keep our pool full. It worked, for a season or two.",
+      why: "Since we blocked it, the old pool never moves. Water that never moves goes sour.",
+    },
   },
   {
     id: "puffball",
@@ -71,6 +108,17 @@ export const CAST_RULES: CastRules[] = [
       title: "Cold nights",
       text: "Nights are two degrees colder than last season. Puffball wonders if that's the cause.",
     },
+    asks: {
+      more: "What's behind the hurry?",
+      why: "What makes you sure it's the dry weather?",
+      risky: "That's reckless.",
+      notnow: "Calm down. We'll get there.",
+      gotit: "Leave the plan to me.",
+    },
+    answers: {
+      more: "Every day we wait, more roots go grey. I can't just stand still and watch.",
+      why: "It hasn't rained in weeks… though, now you ask, the rot spread in the wet weeks too.",
+    },
   },
   {
     id: "chanterelle",
@@ -81,6 +129,17 @@ export const CAST_RULES: CastRules[] = [
     hurt: "Then don't expect the east roots to help you.",
     interrupt: "We don't have time for guesses!",
     clue: { title: "Cracked roots", text: "East roots split where the water dried up." },
+    asks: {
+      more: "What's happening to the east roots?",
+      why: "What makes you say it's a fact?",
+      risky: "That's a bit selfish, isn't it?",
+      notnow: "The east can wait its turn.",
+      gotit: "I know what the east needs. Leave it with me.",
+    },
+    answers: {
+      more: "They're splitting where the water used to be. You can hear them crack at night.",
+      why: "We've had the least water all season. Nobody else has felt it like we have.",
+    },
   },
 ];
 
@@ -149,7 +208,14 @@ export type Member = {
   interrupted?: boolean;
 };
 
-export type Talk = { id: CastId; step: "interrupted" | "reply"; by?: CastId };
+/**
+ * A conversation: cut in on by a loud one, waiting for your reply, or (after a curious reply)
+ * the mushroom answering, until you close the conversation.
+ */
+export type Talk = { id: CastId; step: "interrupted" | "reply" | "answered"; by?: CastId; reply?: ReplyId };
+
+/** The words of a reply as said to this mushroom. */
+export const replyLabel = (id: CastId, r: ReplyId) => castRules(id).asks[r] ?? REPLIES.find((x) => x.id === r)!.label;
 
 export type FeedItem = { key: number; text: string; tone: Tone; points?: number };
 
@@ -173,7 +239,7 @@ export type Council = {
   replies: Record<ReplyId, number>;
   feed: FeedItem | null;
   say: Partial<Record<CastId, { text: string; until: number }>>;
-  endReason?: "all" | "time";
+  endReason?: "all" | "time" | "early";
 };
 
 export type Action =
@@ -186,6 +252,8 @@ export type Action =
   | { type: "leave" }
   | { type: "interrupt"; choice: "wait" | "let" }
   | { type: "reply"; reply: ReplyId }
+  /** Move on with the council unfinished: what's left carries forward as unfinished business. */
+  | { type: "end" }
   | { type: "restart" };
 
 export function newCouncil(): Council {
@@ -257,9 +325,19 @@ export function council(s: Council, a: Action): Council {
     case "extend":
       return s.phase === "play" && a.ms > 0 ? { ...s, extraMs: s.extraMs + a.ms } : s;
 
+    case "end":
+      return s.phase === "play"
+        ? { ...s, talk: null, phase: "end", endReason: glowingCount(s) === CAST_RULES.length ? "all" : "early" }
+        : s;
+
     case "leave": {
       const talk = s.talk;
       if (!talk) return s;
+      // After it answered: the conversation closes, and the mushroom stays glowing.
+      if (talk.step === "answered") {
+        const next = { ...s, talk: null };
+        return glowingCount(next) === CAST_RULES.length ? { ...next, phase: "end", endReason: "all" } : next;
+      }
       return {
         ...s,
         talk: null,
@@ -324,18 +402,16 @@ export function council(s: Council, a: Action): Council {
       const replies = { ...s.replies, [r.id]: s.replies[r.id] + 1 };
       if (r.good) {
         const gain = m.firstTry ? T.l1FirstTryPoints : T.l1RetryPoints;
-        const next: Council = {
+        // It answers what you asked, and the conversation stays open until you close it.
+        return {
           ...s,
-          talk: null,
+          talk: { id: talk.id, step: "answered", reply: r.id },
           replies,
           members: setMember(s, talk.id, { status: "glowing" }),
           points: s.points + gain,
           feed: feed(s, `${rules.name} glows. ${r.coach}`, "good", gain),
           say: { [talk.id]: { text: rules.thanks, until: s.t + SAY_MS + 1500 } },
         };
-        return glowingCount(next) === CAST_RULES.length
-          ? { ...next, phase: "end", endReason: "all" }
-          : next;
       }
       return {
         ...s,

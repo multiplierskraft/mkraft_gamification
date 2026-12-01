@@ -5,6 +5,7 @@ import "server-only";
 
 import { and, asc, desc, eq } from "drizzle-orm";
 
+import { forestOf } from "@/engine/grove/forest";
 import { newRun, type LevelOutcome, type Run } from "@/engine/grove/run";
 import { withContent } from "@/engine/grove/text";
 import { db, schema } from "@/server/db";
@@ -61,6 +62,7 @@ export function toRun(row: RunRow, results: LevelOutcome[]): Run {
     ...(row.ending ? { ending: row.ending } : {}),
     contentVersion: row.contentVersionId,
     seed: row.seed,
+    forest: forestOf({ forest: (row.forest ?? undefined) as Run["forest"] }),
   };
 }
 
@@ -77,6 +79,7 @@ export const columnsOf = (r: Run) => ({
   health: Math.round(r.health ?? 20),
   growthBonus: r.growthBonus,
   perks: r.perks ?? [],
+  forest: forestOf(r),
   ending: r.ending ?? null,
 });
 

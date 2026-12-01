@@ -35,7 +35,9 @@ import { cue } from "./audio";
 import { CAST } from "./cast";
 import { CoachSummary, ReportButton } from "./Coach";
 import { checkOrgCode } from "./sync";
-import { BadgeHex, Ring, bondOf } from "./Journey";
+import { BadgeHex, JournalList, Ring, bondOf } from "./Journey";
+import { Celebration, finishOf } from "./Celebrate";
+import { MENDS, forestOf } from "@/engine/grove/forest";
 import { castRules } from "./level1";
 import { C } from "./palette";
 import { MushroomArt, Portrait, SpiritArt } from "./Portraits";
@@ -153,6 +155,19 @@ export function LevelSelect({
           </div>
           <SideStat k="Your energy" v={`${run.energy} / 100`} />
           <SideStat k="Heartwood health" v={`${healthOf(run)} / 100`} />
+          {forestOf(run).blight > 0 && <SideStat k="Rot in the forest" v={`${forestOf(run).blight}%`} />}
+          {forestOf(run).gloom > 0 && <SideStat k="Gloom following you" v={`${forestOf(run).gloom}`} />}
+          {forestOf(run).threads.length > 0 && (
+            <div className="rounded-xl border border-[#F2B84B]/30 bg-[#F2B84B]/10 px-3 py-2">
+              <div className="font-semibold text-[#F2B84B]">Unfinished business</div>
+              <ul className="mt-1 space-y-0.5 text-white/75">
+                {forestOf(run).threads.map((t) => (
+                  <li key={t.id}>· {MENDS[t.id].title}</li>
+                ))}
+              </ul>
+              <div className="mt-1 text-[0.72rem] text-white/50">You can put these right in your next level.</div>
+            </div>
+          )}
           {fresh && (
             <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2">
               <input
@@ -539,6 +554,9 @@ export function FinalScreen({ run, onReplay }: { run: Run; onReplay: () => void 
   const won = run.results.filter((r) => r.won).length;
   const trusted = Object.values(run.trust).filter((t) => t >= T.trustedAt).length;
   const avgTrust = Object.values(run.trust).reduce((a, b) => a + b, 0) / 5;
+  const finish = finishOf(won, health, run.ending === "bloom");
+  const story = journeyLines(run);
+  const left = forestOf(run).threads;
   return (
     <div
       className="absolute inset-0 z-30 overflow-y-auto"
@@ -552,10 +570,27 @@ export function FinalScreen({ run, onReplay }: { run: Run; onReplay: () => void 
     >
       <div className="mx-auto grid max-w-7xl gap-5 px-5 py-6 sm:px-8 lg:grid-cols-[1fr_22rem]">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 text-[0.95rem]" style={{ color: C.amber }}>
+          <Celebration finish={finish} />
+          <div className="flex flex-wrap items-center gap-2 text-[0.95rem]" style={{ color: C.amber }}>
             <Sparkles className="h-5 w-5" /> Journey Complete
+            {finish && (
+              <span
+                className="rounded-full px-3 py-0.5 text-[0.78rem] font-semibold uppercase tracking-wide text-[#0B2B2B]"
+                style={{ background: finish === "perfect" ? "linear-gradient(90deg,#ffd98a,#F2B84B,#7fd1a3)" : C.amber }}
+              >
+                {finish === "perfect" ? "A perfect journey" : "A strong journey"}
+              </span>
+            )}
           </div>
-          <h1 className="mt-1 text-5xl leading-none sm:text-6xl" style={serif}>
+          <h1
+            className={cn("mt-1 text-5xl leading-none sm:text-6xl", finish && "bg-clip-text text-transparent")}
+            style={{
+              ...serif,
+              ...(finish
+                ? { backgroundImage: "linear-gradient(90deg, #fff3c9, #F2B84B 45%, #7fd1a3)", filter: "drop-shadow(0 0 18px rgba(242,184,75,0.45))" }
+                : {}),
+            }}
+          >
             {ending.title}
           </h1>
           <p className="mt-2 text-2xl" style={{ ...serif, color: C.amber }}>
@@ -589,6 +624,32 @@ export function FinalScreen({ run, onReplay }: { run: Run; onReplay: () => void 
               </div>
             </div>
           </div>
+          <section
+            className="mt-5 max-w-xl rounded-2xl border px-4 py-3.5 backdrop-blur-md"
+            style={{ borderColor: `${C.amber}55`, background: "rgba(10,32,29,0.82)" }}
+          >
+            <h2 className="text-lg" style={{ ...serif, color: C.amber }}>
+              How your journey reached the Heartwood
+            </h2>
+            <ol className="mt-2 space-y-1.5">
+              {story.map((x) => (
+                <li key={x.n} className="flex gap-2.5 text-[0.88rem] leading-snug">
+                  <span
+                    className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-[0.7rem] font-bold text-[#0B2B2B]"
+                    style={{ background: x.good ? "#7fd1a3" : "rgba(255,255,255,0.35)" }}
+                  >
+                    {x.n}
+                  </span>
+                  <span className={x.good ? "text-white/90" : "text-white/60"}>{x.text}</span>
+                </li>
+              ))}
+            </ol>
+            {left.length > 0 && (
+              <p className="mt-2 text-[0.8rem] text-white/55">
+                Left unfinished: {left.map((t) => MENDS[t.id].title).join("; ")}.
+              </p>
+            )}
+          </section>
           <ReportButton run={run} name={player?.name ?? "Player"} />
 
           <div
@@ -631,13 +692,15 @@ export function FinalScreen({ run, onReplay }: { run: Run; onReplay: () => void 
             </li>
           </ul>
 
+          <JournalList run={run} className="mt-6" />
+
           <section className={cn(panel, "mt-6 p-5")}>
             <h2 className="flex items-center gap-2 text-xl" style={serif}>
               <Sun className="h-5 w-5" style={{ color: C.amber }} /> What You Learned
             </h2>
             <p className="mt-1 text-[0.85rem] text-white/65">
-              Five places, five leadership skills. What you did in each, and the lesson to take back
-              to work.
+              Five places, five leadership skills. What you did in each, and the lesson to take with
+              you.
             </p>
             <ul className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
               {LEVELS.map((l) => {
@@ -816,6 +879,68 @@ export function FinalScreen({ run, onReplay }: { run: Run; onReplay: () => void 
       </div>
     </div>
   );
+}
+
+/**
+ * The run as one story, level by level: what each did for the Heartwood, ending with whether the
+ * water reached it and whether the quietest voice was heard.
+ */
+function journeyLines(run: Run): { n: number; text: string; good: boolean }[] {
+  const r = (n: number) => run.results.find((x) => x.level === n);
+  const heard = run.clues.length;
+  const out: { n: number; text: string; good: boolean }[] = [];
+  if (r(1))
+    out.push({
+      n: 1,
+      good: heard >= 4,
+      text: `${heard} of 5 voices were heard in the council${run.clues.includes("morel") ? ", Morel's among them" : ""}. What they shared became your clues.`,
+    });
+  if (r(2))
+    out.push({
+      n: 2,
+      good: run.shortcut,
+      text: run.shortcut
+        ? "The warning reached the Heartwood word for word, and opened a shortcut root."
+        : "The warning reached the Heartwood changed, so the roots kept guessing.",
+    });
+  if (r(3))
+    out.push({
+      n: 3,
+      good: run.accord === "full",
+      text:
+        run.accord === "full"
+          ? "Chanterelle and Bracket agreed to reopen the north spring and share the pool."
+          : "The two banks never truly agreed, and the knot stayed tied.",
+    });
+  if (r(4))
+    out.push({
+      n: 4,
+      good: run.causeFound,
+      text: run.causeFound
+        ? "You proved the blocked north spring was the cause of the rot."
+        : "The true cause of the rot stayed hidden.",
+    });
+  const f = r(5)?.carry.finale;
+  if (r(5)) {
+    const water = f?.water;
+    const quiet = f?.quiet;
+    out.push({
+      n: 5,
+      good: water === "good" && quiet === "good",
+      text: `${
+        water === "good"
+          ? "Water reached the Heartwood, running clear through the north spring."
+          : water === "ok"
+            ? "Some water reached the Heartwood, but not all it needed."
+            : "The water never reached the Heartwood."
+      } ${
+        quiet === "good"
+          ? "And the quietest voice was finally heard: Morel saw what everyone missed, and lit the way."
+          : "But Morel, the quietest voice, was never really heard."
+      }`,
+    });
+  }
+  return out;
 }
 
 const Row = ({ icon, k, v }: { icon: React.ReactNode; k: string; v: string }) => (

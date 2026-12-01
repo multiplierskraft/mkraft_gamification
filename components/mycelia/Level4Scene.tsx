@@ -8,9 +8,10 @@ import * as THREE from "three";
 import { heightAt } from "./map";
 import { LEVEL4, cluesFor, type FieldClue } from "./placements";
 import { GroveWorld, type CastView, type ControlRow } from "./GroveWorld";
-import { castViews, LevelEnd, useLevel } from "./level";
+import { castViews, LevelEnd, standingFor, useLevel } from "./level";
 import { castRules } from "./level1";
-import { evidenceFor, lab, level4Outcome, newLab, type Lab } from "./level4";
+import { evidenceFor, lab, labLeft, level4Outcome, newLab, type Lab } from "./level4";
+import { LevelBar } from "./levelbar";
 import {
   Board,
   ClueMarkers,
@@ -48,7 +49,14 @@ export function Level4({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
   );
   // This run's Spore Hollow: where each thing worth looking at lies.
   const clues = useMemo(() => cluesFor(run.seed), [run.seed]);
-  const life = useLevel({ state: s, dispatch, run });
+  const life = useLevel({
+    state: s,
+    dispatch,
+    run,
+    // The level clock; a facilitator's extra time adds to it.
+    tick: (dt) => ({ type: "tick" as const, dt }),
+    extend: (ms) => ({ type: "extend" as const, ms }),
+  });
   const { playing, hint, setHint, stateRef: state } = life;
   // What the detail card at the bottom shows: the last thing looked at or asked.
   const [latest, setLatest] = useState<Latest>(null);
@@ -107,6 +115,14 @@ export function Level4({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
       controls={CONTROLS}
       overlay={
         <>
+          {playing && s.phase !== "brief" && s.phase !== "end" && (
+            <LevelBar
+              level={4}
+              left={run.relaxed ? null : labLeft(s, run.relaxed)}
+              unfinished={s.found ? [] : ["the true cause of the rot hasn't been found"]}
+              onEnd={() => dispatch({ type: "giveUp" })}
+            />
+          )}
           {gathering && <ClueMarkers s={s} refs={markers} />}
           {gathering && (
             <>
@@ -158,6 +174,7 @@ export function Level4({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
               posts={LEVEL4.posts}
               level={4}
               {...BRIEFS[4]}
+              standing={standingFor(4, run)}
               onStart={() => dispatch({ type: "begin" })}
             />
           )}
@@ -166,7 +183,7 @@ export function Level4({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
             banner={
               s.found
                 ? "Moving water reaches the rot. It stops spreading…"
-                : "The tests ran out. The cause is still hidden."
+                : "You stop here. The cause is still hidden."
             }
             results={{
               level: 4,
@@ -175,7 +192,7 @@ export function Level4({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
               title: s.found ? "The true cause, found" : "The rot keeps its secret",
               line: s.found
                 ? "The blocked north spring left the old pool still, and still water grew the rot. Open the spring, and the grove can heal."
-                : "Without the right information, the true cause was never on your list. The final level will be harder.",
+                : "The true cause wasn't found. It follows you as unfinished business: Inkcap can help you find it in the final level.",
               stats: [
                 ["Tests used", `${s.tests.length}`],
                 ["Clues", `${evidence.length}`],

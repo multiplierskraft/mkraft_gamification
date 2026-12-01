@@ -18,6 +18,7 @@ import {
 } from "./hud";
 import { CAST_RULES, castRules, type CastId } from "./level1";
 import {
+  MAX_PICKS,
   READINGS,
   TRUE_CAUSE,
   causesFor,
@@ -103,12 +104,14 @@ export function Objective({ s }: { s: Lab }) {
   const n = LEVEL4.clues.length;
   return (
     <ObjectiveCard
-      text="Find out what is really making the grove sick. Gather clues first, then test your best guesses."
+      text="Find what is really causing the rot: collect evidence, choose what you think the cause is, then test it."
       steps={[
-        [`1. Look at the glowing markers (${s.looked.length}/${n})`, s.looked.length === n],
-        [`2. Ask each mushroom what it saw (${s.readings.length}/5)`, s.readings.length === 5],
-        ["3. On the clue board, pick 3 likely causes", s.picked.length === 3 || s.tests.length > 0],
-        [`4. Test them until you find the true cause`, s.found],
+        [
+          `1. Collect evidence: ${s.looked.length}/${n} markers, ${s.readings.length}/5 mushrooms`,
+          s.looked.length === n && s.readings.length === 5,
+        ],
+        ["2. Choose your hypotheses at the clue board", s.picked.length > 0 || s.tests.length > 0],
+        ["3. Test until one stops the rot", s.found],
       ]}
     />
   );
@@ -126,7 +129,7 @@ export function nextStep(s: Lab, run: Run) {
     return guarded && guarded === 5 - s.readings.length
       ? "Next: the rest don't trust you enough to share. Use “Who has something we haven't heard?” below."
       : `Next: walk to a mushroom and hold it to ask what it saw (${5 - s.readings.length} left).`;
-  return "Next: you have every clue. Press “Go to the clue board” below and pick three likely causes.";
+  return "Next: you have all the evidence. Go to the clue board and choose what you think the cause is.";
 }
 
 /** Right, under the objective: every clue there is, ticked when you hold it. */
@@ -294,7 +297,7 @@ export function NextPanel({
         />
         <ChoiceCard
           title="Go to the clue board"
-          line="Pick the three likeliest causes, then test them."
+          line="Choose what you think the cause is (up to three), then test."
           onClick={onBoard}
           tag={<KeyTag n={2} />}
         />
@@ -334,7 +337,7 @@ export function Board({
       const i = Number(e.key) - 1;
       if (s.phase === "pick") {
         if (i >= 0 && i < shown.length) onPick(shown[i].id);
-        if (e.key === "Enter" && s.picked.length === 3) onTestAll();
+        if (e.key === "Enter" && s.picked.length >= 1) onTestAll();
       } else if (s.phase === "test" && i >= 0 && i < picked.length && left > 0) {
         if (!s.tests.some((t) => t.cause === picked[i].id)) onTest(picked[i].id, "small");
       }
@@ -384,30 +387,30 @@ export function Board({
         <div>
           <Eyebrow>
             {s.phase === "pick"
-              ? `Pick the three likeliest causes · ${s.picked.length}/3`
-              : `Test them · ${left} test${left === 1 ? "" : "s"} left`}
+              ? `Step 2 · Choose your hypotheses · ${s.picked.length}/${MAX_PICKS}`
+              : `Step 3 · Test · ${left} test${left === 1 ? "" : "s"} left`}
           </Eyebrow>
           <div className="mt-1 text-2xl" style={serif}>
-            {s.phase === "pick" ? "What do you think this means?" : "Test small, or test big?"}
+            {s.phase === "pick" ? "What do you think is causing the rot?" : "Test one hypothesis at a time"}
           </div>
           <p className="mt-1.5 max-w-2xl text-[0.86rem] leading-snug text-white/70">
             {s.phase === "pick"
-              ? "Read your clues on the left. The number on each card shows how many clues point to it. Pick the three the clues support most, then press Test."
-              : "A small test is safe: if you're wrong, little is lost. A big test is bold, but a wrong one hurts the Heartwood. Test until one cause is confirmed."}
+              ? "Each card lists the clues that point to it. A hypothesis with no evidence behind it is a guess. Pick up to three, then test them."
+              : "A small test checks a hypothesis safely: if it's wrong, little is lost. A big test is bold, but a wrong one hurts the Heartwood. The right cause stops the rot."}
           </p>
 
           {s.phase === "pick" ? (
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               {shown.map((c, i) => {
                 const isPicked = s.picked.includes(c.id);
-                const n = support(c.id);
+                const why = evidence.filter((e) => e.points.includes(c.id)).map((e) => e.title);
                 return (
                   <ChoiceCard
                     key={c.id}
                     title={c.text}
-                    line={`${n} clue${n === 1 ? "" : "s"} point here`}
+                    line={why.length ? `Evidence: ${why.join(" · ")}` : "No evidence points here: a guess."}
                     picked={isPicked}
-                    disabled={!isPicked && s.picked.length >= 3}
+                    disabled={!isPicked && s.picked.length >= MAX_PICKS}
                     onClick={() => onPick(c.id)}
                     tag={
                       <span className="flex items-center gap-1.5 text-white/55">
@@ -489,14 +492,15 @@ export function Board({
             {s.phase === "pick" ? (
               <button
                 type="button"
-                disabled={s.picked.length !== 3}
+                disabled={s.picked.length < 1}
                 // With three picked, Enter tests them (rather than picking a card).
                 data-enter-default
                 onClick={onTestAll}
                 className="rounded-full px-5 py-2 text-sm font-semibold text-[#0B2B2B] disabled:opacity-40"
                 style={{ background: C.amber }}
               >
-                Test these three <span className="opacity-60">(Enter)</span>
+                Test {s.picked.length === 1 ? "this hypothesis" : `these ${s.picked.length || ""} hypotheses`}{" "}
+                <span className="opacity-60">(Enter)</span>
               </button>
             ) : (
               <>
@@ -505,7 +509,7 @@ export function Board({
                   onClick={onRethink}
                   className="text-[0.82rem] text-white/70 hover:text-white"
                 >
-                  None of these? Rethink your three
+                  None of these? Choose again
                 </button>
                 <button
                   type="button"

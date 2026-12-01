@@ -8,11 +8,14 @@ import type { Capability } from "@/lib/game/types";
 import { forest, unlockOnGesture, type ThemeId } from "./audio";
 import { BackContext, RestartLevelContext } from "./back";
 import { CAST } from "./cast";
+import { withMends } from "@/engine/grove/forest";
+
+import { mendStore } from "./business";
 import { withHeart } from "./gloom";
 import { PERK_KIND, PerkContext, perkById } from "./perks";
 import { GroveWorld, type CastView } from "./GroveWorld";
 import { FinalScreen, LevelSelect, NameStep } from "./Hub";
-import { ConfirmDialog } from "./ui";
+import { ConfirmDialog, badgeStore } from "./ui";
 import { postStanding, refreshBoards } from "./leaderboard";
 import type { CastId } from "./level1";
 import { Level1 } from "./Level1Scene";
@@ -186,7 +189,8 @@ export default function GroveScene() {
 
   const complete = async (done: LevelOutcome) => {
     if (!run || saving) return;
-    const o = withHeart(done);
+    // Unfinished business resolved during the level counts too (the server replays the same).
+    const o = withHeart(withMends(done, mendStore.get(), run));
     if (onServer(run)) {
       // The server replays the level and decides; its run is the one that counts.
       setSaving(true);
@@ -231,6 +235,7 @@ export default function GroveScene() {
 
   /** After a finished run: a new run for the same player. */
   const playAgain = () => {
+    badgeStore.clear();
     clearRun();
     setRun(null);
     setNote(null);
@@ -239,6 +244,7 @@ export default function GroveScene() {
 
   /** Start over: the whole game, from the name screen, as a new player. */
   const restart = () => {
+    badgeStore.clear();
     if (onServer(run)) void serverRuns.abandon(run!.id);
     forgetPlayer();
     setRun(null);

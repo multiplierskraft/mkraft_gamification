@@ -6,9 +6,10 @@ import * as THREE from "three";
 
 import { GroveWorld, type CastView, type ControlRow } from "./GroveWorld";
 import { Speaker } from "./hud";
-import { castViews, LevelEnd, useLevel } from "./level";
+import { castViews, LevelEnd, standingFor, useLevel } from "./level";
 import { castRules, type CastId } from "./level1";
-import { arrivedText, level2Outcome, newRelay, relay, targetOf, type Relay } from "./level2";
+import { arrivedText, level2Outcome, newRelay, relay, relayLeft, targetOf, type Relay } from "./level2";
+import { LevelBar } from "./levelbar";
 import {
   EchoChoices,
   IssueCard,
@@ -42,7 +43,14 @@ export function Level2({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
   // This run's relay: the order the warning travels in, and who stands where.
   const CHAIN = s.chain;
   const layout = useMemo(() => level2Layout(s.chain), [s.chain]);
-  const life = useLevel({ state: s, dispatch, run });
+  const life = useLevel({
+    state: s,
+    dispatch,
+    run,
+    // The level clock; a facilitator's extra time adds to it.
+    tick: (dt) => ({ type: "tick" as const, dt }),
+    extend: (ms) => ({ type: "extend" as const, ms }),
+  });
   const { playing, hint, setHint, stateRef: state } = life;
 
   const trustOf = (id: CastId) => s.trust[id] ?? run.trust[id];
@@ -116,7 +124,7 @@ export function Level2({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
       }
       cast={cast}
       heart={heart}
-      ending={life.ending(s.distortion === 0)}
+      ending={life.ending(o.won)}
       active={playing && s.phase === "find"}
       canHold={(id) => {
         const want = targetOf(state.current);
@@ -137,6 +145,16 @@ export function Level2({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
       controls={CONTROLS}
       overlay={
         <>
+          {s.phase !== "brief" && s.phase !== "end" && playing && (
+            <LevelBar
+              level={2}
+              left={run.relaxed ? null : relayLeft(s, run.relaxed)}
+              unfinished={
+                s.phase === "arrive" ? [] : [`the warning hasn't reached the Heartwood yet (${s.hop} of ${CHAIN.length} passed it on)`]
+              }
+              onEnd={() => dispatch({ type: "end" })}
+            />
+          )}
           {s.phase !== "brief" && s.phase !== "end" && playing && !talking && (
             <>
               <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-4">
@@ -202,22 +220,31 @@ export function Level2({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
               posts={layout.posts}
               level={2}
               {...BRIEFS[2]}
+              standing={standingFor(2, run)}
               onStart={() => dispatch({ type: "begin" })}
             />
           )}
           <LevelEnd
             life={life}
             banner={
-              s.distortion === 0
-                ? "The warning arrived exactly as sent. A new root opens…"
-                : "The warning arrived — but not as you sent it."
+              !s.delivered
+                ? "The warning never reached the Heartwood."
+                : s.distortion === 0
+                  ? "The warning arrived exactly as sent. A new root opens…"
+                  : "The warning arrived — but not as you sent it."
             }
             results={{
               level: 2,
               name: "Signal Roots",
-              won: s.distortion === 0,
-              title: s.distortion === 0 ? "A clear signal" : "The message changed on the way",
-              line: `The Heartwood heard: ${arrivedText(s)}`,
+              won: o.won,
+              title: !s.delivered
+                ? "The warning didn't arrive"
+                : s.distortion === 0
+                  ? "A clear signal"
+                  : "The message changed on the way",
+              line: s.delivered
+                ? `The Heartwood heard: ${arrivedText(s)}`
+                : "The level ended before the warning reached the Heartwood. It follows you as unfinished business: you can put it right with Morel in a later level.",
               stats: [
                 ["Mistakes that travelled", `${s.distortion}`],
                 [
@@ -229,14 +256,14 @@ export function Level2({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
               ],
               notes: [
                 <>Closed-loop talk: say it, they say it back, you confirm or correct.</>,
-                s.distortion === 0 ? (
+                o.won ? (
                   <>A shortcut root to the Heartwood is open. It will help in the final level.</>
                 ) : (
                   <>Without a clean signal, the shortcut root stays closed.</>
                 ),
               ],
               badge:
-                s.distortion === 0
+                o.won
                   ? { name: "Clear Signal", how: "The warning arrived with no distortion." }
                   : undefined,
             }}
@@ -252,7 +279,7 @@ export function Level2({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
         distortion={s.distortion}
         onDone={() => dispatch({ type: s.phase === "arrive" ? "delivered" : "arrived" })}
       />
-      {s.phase === "end" && s.distortion === 0 && <Shortcut />}
+      {s.phase === "end" && o.won && <Shortcut />}
     </GroveWorld>
   );
 }

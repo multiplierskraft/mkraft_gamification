@@ -13,7 +13,7 @@ import {
   type RosterRow,
 } from "./hud";
 import { castRules, type CastId } from "./level1";
-import { echoOf, phrasesFor, type Phrase, type Relay } from "./level2";
+import { ECHOES, echoOf, phrasesFor, type Phrase, type Relay } from "./level2";
 import { C } from "./palette";
 import type { Run } from "./run";
 
@@ -207,7 +207,7 @@ export function PhraseChoices({
   return (
     <Dialogue
       who={s.chain[s.hop]}
-      text="“I'm listening. What did Morel see?”"
+      text={`“${ECHOES[s.chain[s.hop]]?.ask || "I'm listening. What did Morel see?"}”`}
       mood="calm"
       label="How do you pass on the warning?"
       onClose={onLeave}

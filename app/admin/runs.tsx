@@ -249,14 +249,41 @@ export function RunDetail({ id, onClose }: { id: string; onClose: () => void }) 
             )}
             {data?.report.run.status === "active" && (
               <Button
+                onClick={async () => {
+                  const n = data.report.run.levelsFinished + 1;
+                  if (
+                    !window.confirm(
+                      `Reset Level ${n} for ${data.report.player.name ?? "this player"}?\n\nThe level they're playing now starts again from the beginning: its objectives, conversations and clock. Their ${data.report.run.levelsFinished} finished level${data.report.run.levelsFinished === 1 ? "" : "s"} are kept.`,
+                    )
+                  )
+                    return;
+                  try {
+                    const r = await adminApi<{ level: number }>("POST", `/runs/${id}/reset-level`);
+                    window.alert(`Level ${r.level} will restart on the player's screen within a few seconds.`);
+                  } catch (e) {
+                    window.alert((e as Error).message);
+                  }
+                  reload();
+                }}
+              >
+                Reset current level
+              </Button>
+            )}
+            {data?.report.run.status === "active" && (
+              <Button
                 kind="danger"
                 onClick={async () => {
-                  if (!window.confirm("Close this run? The player will start a new one next time.")) return;
+                  if (
+                    !window.confirm(
+                      "Reset the entire game for this player?\n\nThis run is closed with all its levels. The player starts a new game from the beginning. This can't be undone.",
+                    )
+                  )
+                    return;
                   await adminApi("POST", `/runs/${id}/abandon`).catch((e: Error) => window.alert(e.message));
                   reload();
                 }}
               >
-                Close run
+                Reset entire game
               </Button>
             )}
             <Button kind="quiet" onClick={onClose}>
@@ -324,6 +351,25 @@ export function RunDetail({ id, onClose }: { id: string; onClose: () => void }) 
                     ? "No summary yet. Players get one automatically when they finish all five levels."
                     : "Nothing to summarise until a level is finished."}
                 </p>
+              )}
+            </Card>
+
+            <Card title="Journal (Spore Log)">
+              {data.report.levels.some((l) => l.reflection) ? (
+                <ul className="space-y-2">
+                  {data.report.levels
+                    .filter((l) => l.reflection)
+                    .map((l) => (
+                      <li key={l.level} className="rounded-xl bg-white/[0.03] p-3 text-sm">
+                        <div className="text-xs text-white/45">
+                          Level {l.level} · {l.reflection!.question}
+                        </div>
+                        <p className="mt-1 whitespace-pre-wrap italic text-white/85">{l.reflection!.text}</p>
+                      </li>
+                    ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-white/50">No journal entries yet.</p>
               )}
             </Card>
 

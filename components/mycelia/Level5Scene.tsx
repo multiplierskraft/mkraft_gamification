@@ -2,9 +2,12 @@ import { BRIEFS } from "@/engine/grove/briefs";
 import { SPORE_LOG } from "@/engine/grove/content";
 
 import { GroveWorld, type CastView, type ControlRow } from "./GroveWorld";
-import { castViews, LevelEnd, useLevel } from "./level";
+import { castViews, LevelEnd, standingFor, useLevel } from "./level";
 import { castRules, type CastId } from "./level1";
-import { TASKS, finale, level5Outcome, newFinale, taskOf, tasksDone, woke } from "./level5";
+import { TASKS, darkLeft, finale, level5Outcome, newFinale, taskOf, tasksDone, woke } from "./level5";
+import { LevelBar } from "./levelbar";
+import { mendStore } from "./business";
+import { forestOf, MENDS } from "@/engine/grove/forest";
 import { ElderBar, Objective, Roster, TaskPanel, TitleCard } from "./Level5Ui";
 import { LEVEL5 } from "./placements";
 import type { LevelOutcome, Run } from "./run";
@@ -98,6 +101,15 @@ export function Level5({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
       controls={CONTROLS}
       overlay={
         <>
+          {s.phase === "play" && playing && (
+            <LevelBar
+              level={5}
+              left={darkLeft(s)}
+              what="until the Long Dark arrives"
+              unfinished={TASKS.filter((t) => !s.done[t.id]).map((t) => `${t.title.toLowerCase()} (${castRules(t.at).name})`)}
+              onEnd={() => dispatch({ type: "end" })}
+            />
+          )}
           {s.phase === "play" && playing && !s.open && (
             <>
               <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-4">
@@ -134,6 +146,7 @@ export function Level5({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
               posts={LEVEL5.posts}
               level={5}
               {...BRIEFS[5]}
+              standing={standingFor(5, run)}
               onStart={() => dispatch({ type: "begin" })}
             />
           )}
@@ -144,7 +157,7 @@ export function Level5({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
               level: 5,
               name: "Heartwood Accord",
               won,
-              title: won ? "The Heartwood is awake" : "The Long Dark arrived first",
+              title: won ? "The Heartwood is awake" : s.dark >= 1 ? "The Long Dark arrived first" : "The Heartwood stays asleep",
               line: o.summary + ".",
               stats: [
                 ["Tasks done", `${tasksDone(s)} of 4`],
@@ -153,6 +166,7 @@ export function Level5({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
                 ["Growth points", `${o.points}`],
               ],
               notes: [
+                ...finaleNotes(s, run),
                 <>
                   Name the shared goal, keep it safe to speak, check the message, settle conflict
                   early, and celebrate progress.
@@ -167,4 +181,28 @@ export function Level5({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
       }
     />
   );
+}
+
+/** What this finale meant for the Heartwood, from the calls made and the run that led here. */
+function finaleNotes(s: ReturnType<typeof newFinale>, run: Run) {
+  const out: React.ReactNode[] = [];
+  const water = s.done.water;
+  if (water === "good")
+    out.push(<>Water reached the Heartwood: it ran clear through the north spring, carried by both root systems.</>);
+  else if (water === "ok") out.push(<>Some water reached the Heartwood, but not all it needed.</>);
+  else out.push(<>The water never reached the Heartwood.</>);
+  const quiet = s.done.quiet;
+  if (quiet === "good")
+    out.push(<>The quietest voice was finally heard: Morel saw what everyone else missed, and lit the way.</>);
+  else out.push(<>Morel, the quietest voice, was never really heard tonight.</>);
+  const mended = new Set(
+    mendStore
+      .get()
+      .filter((m) => MENDS[m.thread].options.find((x) => x.id === m.option)?.quality === "good")
+      .map((m) => m.thread),
+  );
+  const left = forestOf(run).threads.filter((t) => !mended.has(t.id));
+  if (left.length)
+    out.push(<>Still unfinished from earlier: {left.map((t) => MENDS[t.id].title).join("; ")}.</>);
+  return out;
 }

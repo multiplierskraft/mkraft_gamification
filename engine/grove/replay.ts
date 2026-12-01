@@ -13,6 +13,7 @@
  * (the clock stands still in between) and an `extend` action; the caller says how much paused
  * time and extra time the server actually allowed, and the replay grants no more than that.
  */
+import { MENDS, isThreadId, openThreads, withMends, type Mend } from "./forest";
 import { heartOf, type GloomState } from "./gloom";
 import {
   CAST_RULES,
@@ -21,6 +22,7 @@ import {
   council,
   level1Outcome,
   newCouncil,
+  replyLabel,
   repliesFor,
   type Action as CouncilAction,
   type CastId,
@@ -28,6 +30,7 @@ import {
   type ReplyId,
 } from "./level1";
 import {
+  ECHOES,
   PHRASES,
   echoOf,
   level2Outcome,
@@ -44,6 +47,7 @@ import {
   SIDES,
   accordOpen,
   accordsFor,
+  askLabel,
   asksFor,
   knot,
   level3Outcome,
@@ -71,6 +75,7 @@ import {
   choiceOrder,
   finale,
   level5Outcome,
+  memoryOf,
   newFinale,
   taskOf,
   type Finale,
@@ -228,6 +233,8 @@ const L1: Machine<Council, CouncilAction> = {
       }
       case "leave":
         return { type: "leave" };
+      case "end":
+        return { type: "end" };
       case "reply": {
         const reply = oneOf(p.reply, REPLIES.map((r) => r.id));
         return reply && { type: "reply", reply };
@@ -275,12 +282,12 @@ const L1: Machine<Council, CouncilAction> = {
         speaker: talk.id,
         optionsShown: repliesFor(before.seed, talk.id).map((x) => ({
           id: x.id,
-          text: x.label,
+          text: replyLabel(talk.id, x.id),
           quality: x.good ? "good" : "bad",
         })),
         chosen: {
           id: r.id,
-          text: r.label,
+          text: replyLabel(talk.id, r.id),
           quality: r.good ? "good" : "bad",
           style: REPLY_STYLE[r.id],
         },
@@ -302,6 +309,7 @@ const L1: Machine<Council, CouncilAction> = {
 const L2: Machine<Relay, RelayAction> = {
   init: (run) => newRelay(run),
   reduce: (s, a, run) => relay(s, a, run),
+  tick: (dt) => ({ type: "tick", dt }),
   starts: "begin",
   action: (e) => {
     const p = e.payload;
@@ -311,6 +319,7 @@ const L2: Machine<Relay, RelayAction> = {
       case "arrived":
       case "delivered":
       case "leave":
+      case "end":
         return { type: e.type } as RelayAction;
       case "phrase": {
         const phrase = oneOf(p.phrase, PHRASES.map((x) => x.id));
@@ -331,7 +340,7 @@ const L2: Machine<Relay, RelayAction> = {
       const q = (id: Phrase): Quality => (id === "plain" ? "good" : "bad");
       return {
         promptId: "L2.phrase",
-        prompt: `${nameOf(to)}: “I'm listening. What did Morel see?”`,
+        prompt: `${nameOf(to)}: “${ECHOES[to]?.ask || "I'm listening. What did Morel see?"}”`,
         speaker: to,
         optionsShown: phrasesFor(before.seed, before.hop).map((x) => ({
           id: x.id,
@@ -394,6 +403,7 @@ const L3: Machine<Knot, KnotAction> = {
     switch (e.type) {
       case "begin":
       case "leave":
+      case "end":
         return { type: e.type } as KnotAction;
       case "talk": {
         const side = oneOf(p.side, SIDE_IDS);
@@ -423,12 +433,12 @@ const L3: Machine<Knot, KnotAction> = {
         speaker: side,
         optionsShown: asksFor(before.seed, side).map((x) => ({
           id: x.id,
-          text: x.label,
+          text: askLabel(side, x.id),
           quality: q(x.id),
         })),
         chosen: {
           id: ask.id,
-          text: ask.label,
+          text: askLabel(side, ask.id),
           quality: toneQuality(after.feed),
           style: ask.shadow,
         },
@@ -483,6 +493,7 @@ const causeText = (id: CauseId) => CAUSES.find((c) => c.id === id)!.text;
 const L4: Machine<Lab, LabAction> = {
   init: (run) => newLab(run),
   reduce: (s, a, run) => lab(s, a, run),
+  tick: (dt) => ({ type: "tick", dt }),
   starts: "begin",
   action: (e) => {
     const p = e.payload;
@@ -621,6 +632,7 @@ const L5: Machine<Finale, FinaleAction> = {
       case "begin":
       case "close":
       case "rest":
+      case "end":
         return { type: e.type } as FinaleAction;
       case "open": {
         const id = oneOf(p.id, TASK_IDS);
@@ -645,7 +657,7 @@ const L5: Machine<Finale, FinaleAction> = {
       const c = choices[a.index];
       return {
         promptId: `L5.${task.id}`,
-        prompt: `${task.title}. ${task.prompt}`,
+        prompt: `${task.title}. ${task.prompt} ${memoryOf(task.id, run)}`,
         speaker: task.at,
         optionsShown: choiceOrder(before.seed, task.id, choices.length).map((i) => ({
           id: choices[i].id,
@@ -710,9 +722,23 @@ export function replayLevel(
     listenFor: null,
   };
   let s = m.init(run) as Base;
-  // The Gloom: poor choices feed it, good ones shrink it; two in a row bring a disaster.
-  const g = { gloom: 0, pending: false, active: false, disasters: 0 };
+  // The Gloom: poor choices feed it, good ones shrink it; two in a row bring a disaster. Any
+  // still circling at the end of the last level follow you into this one.
+  const g = {
+    gloom: Math.max(0, Math.min(T.gloomCarryMax, run.forest?.gloom ?? 0)),
+    pending: false,
+    active: false,
+    disasters: 0,
+    bad: 0,
+    good: 0,
+    mended: 0,
+  };
+  // Unfinished business from earlier levels, answered during this one.
+  const open = new Set(openThreads(run, level).map((t) => t.id));
+  const mends: Mend[] = [];
   const feedGloom = (tone: "good" | "bad" | "neutral") => {
+    if (tone === "bad") g.bad += 1;
+    else if (tone === "good") g.good += 1;
     if (tone === "bad") {
       const n = g.gloom + 1;
       if (n >= T.disasterAt && !g.active) {
@@ -808,6 +834,40 @@ export function replayLevel(
       lastTs = e.clientTs;
       continue;
     }
+    // Going back to unfinished business: one answer to it, from the run's own list.
+    if (e.type === "$mend") {
+      const thread = e.payload.thread;
+      const mend = isThreadId(thread) ? MENDS[thread] : null;
+      const opt = mend?.options.find((o) => o.id === e.payload.option);
+      if (!mend || !opt || !isThreadId(thread) || !open.has(thread) || s.phase === "end") {
+        issues.push(`#${e.seq} $mend: not allowed`);
+        lastTs = e.clientTs;
+        continue;
+      }
+      const tone = opt.quality === "good" ? "good" : opt.quality === "bad" ? "bad" : "neutral";
+      feedGloom(tone);
+      if (opt.quality === "good") {
+        open.delete(thread);
+        mends.push({ thread, option: opt.id });
+        g.mended += 1;
+      }
+      decisions.push({
+        level,
+        seq: e.seq,
+        clientTs: e.clientTs,
+        msSincePrevious: lastTs === null ? null : e.clientTs - lastTs,
+        promptId: `mend.${thread}`,
+        prompt: `${mend.title}. ${mend.prompt}`,
+        speaker: mend.owner,
+        optionsShown: mend.options.map((o) => ({ id: o.id, text: o.label, quality: o.quality })),
+        chosen: { id: opt.id, text: opt.label, quality: opt.quality, style: opt.quality === "good" ? "collaborate" : opt.quality === "bad" ? "command" : "avoid" },
+        effects: {},
+        coaching: opt.quality === "good" ? mend.resolved : opt.line,
+        context: { thread, fromLevel: run.forest?.threads.find((t) => t.id === thread)?.level ?? null },
+      });
+      lastTs = e.clientTs;
+      continue;
+    }
     if (e.type === "$found" || e.type === "$listen") {
       const id = oneOf(e.payload.id, LEVEL1.hidden);
       if (level !== 1 || !id || s.phase !== "play") issues.push(`#${e.seq} ${e.type}: ignored`);
@@ -848,8 +908,11 @@ export function replayLevel(
     disaster: g.active ? { kind: "landslide", x: 0, z: 0, r: 0, born: 0 } : null,
     disasters: g.disasters,
     message: null,
+    bad: g.bad,
+    good: g.good,
+    mended: g.mended,
   };
-  const outcome = heartOf(m.outcome(s, world), gloomState);
+  const outcome = heartOf(withMends(m.outcome(s, world), mends, run), gloomState);
   return {
     level,
     state: s,

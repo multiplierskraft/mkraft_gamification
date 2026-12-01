@@ -5,6 +5,7 @@
  * Nobody fights the Gloom; you lead it away. Pure rules and content; the live store the
  * level, the 3D world and the top bar read is in components/mycelia/gloom.ts.
  */
+import { blightDelta } from "./forest";
 import type { LevelOutcome } from "./run";
 import { T } from "./tuning";
 
@@ -89,6 +90,10 @@ export type GloomState = {
   /** Disasters this level, cleared or not. */
   disasters: number;
   message: { key: number; text: string; tone: "bad" | "good" } | null;
+  /** Poor and good choices this level, and unfinished business resolved (for the forest's rot). */
+  bad?: number;
+  good?: number;
+  mended?: number;
 };
 
 /** Health this level has cost the Heartwood so far. */
@@ -107,6 +112,19 @@ export function heartOf(o: LevelOutcome, s: GloomState | null): LevelOutcome {
   const mine = s && s.level === o.level ? s : null;
   return {
     ...o,
+    carry: mine
+      ? {
+          ...o.carry,
+          // What follows you out: the creatures still circling, and the rot this level spread.
+          gloom: Math.min(T.gloomCarryMax, mine.gloom),
+          blight: blightDelta({
+            bad: mine.bad ?? 0,
+            good: mine.good ?? 0,
+            disasters: mine.disasters + (mine.disaster ? 1 : 0),
+            mended: mine.mended ?? 0,
+          }),
+        }
+      : o.carry,
     heart: {
       gain: healthGain(o),
       lost: mine ? healthLost(mine) : 0,

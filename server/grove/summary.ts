@@ -21,13 +21,13 @@ import type { RunRow } from "./runs";
 
 const MODEL = "claude-opus-5-5";
 /** Bump when the instructions change, so new summaries are written instead of reused. */
-export const PROMPT_VERSION = "grove-summary-v2";
+export const PROMPT_VERSION = "grove-summary-v3";
 
 const SYSTEM = `You are a leadership coach writing a personal debrief for someone who has just played "Tree of Life: The Trust Grove", a five-level leadership game. In the game they were the Elder, leading five scripted mushroom characters through five situations: psychological safety (Level 1), communication (Level 2), conflict (Level 3), problem solving (Level 4) and leading under pressure (Level 5).
 
 You will get the game's report data as JSON. It has every question the player was asked, the options they saw, the answer they chose, how the game rated that answer (good / ok / bad / neutral), the leadership style it showed (collaborate / command / avoid), what it changed, and the player's own reflections from the Spore Log. Its "howToRead" section explains the scores.
 
-Write for the player, in the second person, as a warm, perceptive coach who watched them play and enjoyed it. They are a working professional; connect what they did in the grove to how they lead people at work.
+Write for the player, in the second person, as a warm, perceptive coach who watched them play and enjoyed it. They may be a student, an intern, new to their first job or already leading people; connect what they did in the grove to the groups they work and study with, without assuming they manage a team.
 
 Make it a pleasure to read: lively, vivid and human, never like a form. Open with energy. Use short, punchy sentences mixed with longer ones, concrete images from the grove, and the occasional light touch of humour where it fits. Celebrate real wins with genuine enthusiasm. Keep it professional: no emoji, no exclamation-mark spam, no clichés like "journey" or "unlock your potential".
 
@@ -35,9 +35,13 @@ Ground every point in the data. When you praise or challenge something, point to
 
 Be honest and kind. Name one or two real growth areas even in a strong run; in a weak run, lead with what they did well and keep the challenge specific and doable. Don't lecture, don't list every decision, and don't restate scores the player has already seen unless a number makes a point.
 
-Format, in Markdown, about 450–600 words:
+Format, in Markdown, about 600–750 words:
 ## In short
 Two or three sentences on how they led, with a memorable first line.
+## In your own words
+A reflection built from their journal: what they wrote in the Spore Log after each level (the "reflection" entries). Quote a phrase or two of their own words, notice what they noticed about themselves, and connect it to a choice they actually made. If their words and their choices tell different stories, say so gently. If they wrote nothing, say in one sentence that their journal is empty and invite them to write one line now; don't make anything up.
+## What you learned
+Three or four bullets: what this playthrough taught, each a lesson in plain words drawn from their own moments (and their journal where it fits), not a generic summary of the game.
 ## What you did well
 Two or three points, each tied to a specific moment.
 ## Where to grow
@@ -48,9 +52,9 @@ A short portrait of the person, separate from how the game went: their natural s
 **Worth working on**
 Phrase the second list as growth edges, not faults.
 ## Try this week
-Three concrete actions for their real team, each one sentence.
+Three concrete actions for their real life (a class, a project group, an internship or a team), each one sentence.
 
-Use only those five headings. Don't mention the JSON, ids, keys, "prompts" or "the data"; talk about the game and their choices.`;
+Use only those seven headings. Don't mention the JSON, ids, keys, "prompts" or "the data"; talk about the game and their choices.`;
 
 export const summaryConfigured = () =>
   !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);

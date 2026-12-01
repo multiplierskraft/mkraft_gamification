@@ -15,10 +15,27 @@ export type Ask = "need" | "unfair" | "split" | "yourselves";
 
 export const SIDES: Record<
   Side,
-  { roots: string; position: string; guarded: string; needs: [string, string]; hurt: string }
+  {
+    roots: string;
+    position: string;
+    guarded: string;
+    needs: [string, string];
+    hurt: string;
+    /** How you put each question to this side, in your own words for them. */
+    asks: Record<Ask, string>;
+    /** Said once both its needs are out: the conversation can close. */
+    heard: string;
+  }
 > = {
   chanterelle: {
     roots: "east roots",
+    asks: {
+      need: "What would the east roots need to be safe, and why?",
+      unfair: "Taking the whole pool isn't fair to anyone else.",
+      split: "Why not just take half and be done with it?",
+      yourselves: "You two need to sort this out without me.",
+    },
+    heard: "That's all of it. Thank you for actually listening.",
     position: "The east roots need the whole pool. Now.",
     guarded: "Why should I tell you anything? Last time nobody listened.",
     needs: [
@@ -29,6 +46,13 @@ export const SIDES: Record<
   },
   bracket: {
     roots: "west roots",
+    asks: {
+      need: "What are you afraid will happen if you share the pool?",
+      unfair: "Holding on to the whole pool is selfish.",
+      split: "Half each. That's the fairest thing.",
+      yourselves: "This is between you and Chanterelle.",
+    },
+    heard: "Now you know everything. I've never said that last part out loud.",
     position: "The pool is ours. It always has been.",
     guarded: "This is between the roots. Stay out of it, Elder.",
     needs: [
@@ -90,6 +114,9 @@ const jump = (a: Ask) =>
         ? T.rotJumpWalkAway
         : 0;
 
+/** A question as you put it to this side. */
+export const askLabel = (side: Side, ask: Ask) => SIDES[side].asks[ask] ?? ASKS.find((a) => a.id === ask)!.label;
+
 /** The questions in the order this run shows them to this side. */
 export const asksFor = (seed: Seed, side: Side) => shuffled(seed, `L3.ask.${side}`, ASKS);
 /** The accords in the order this run shows them. */
@@ -145,7 +172,13 @@ export type KnotAction =
   | { type: "leave" }
   | { type: "ask"; ask: Ask }
   /** `promise` is ignored: the reducer works it out (the client must not decide it). */
-  | { type: "accord"; accord: AccordId; promise?: boolean };
+  | { type: "accord"; accord: AccordId; promise?: boolean }
+  /** Move on without an accord: the knot carries forward as unfinished business. */
+  | { type: "end" };
+
+/** Time left before the rot reaches the pool, ms, at the pace it spreads now. */
+export const rotLeft = (s: Knot) =>
+  ((100 - s.rot) / (T.rotPerSecond * (s.relaxed ? T.relaxedPace : 1))) * 1000;
 
 export const canAccord = (s: Knot) => s.revealed.chanterelle > 0 && s.revealed.bracket > 0;
 export const accordOpen = (s: Knot, a: (typeof ACCORDS)[number]) =>
@@ -178,6 +211,8 @@ export function knot(s: Knot, a: KnotAction): Knot {
         : s;
     case "leave":
       return { ...s, talking: null };
+    case "end":
+      return s.phase === "play" ? { ...s, phase: "end", talking: null } : s;
     case "ask": {
       const side = s.talking;
       if (!side || s.phase !== "play") return s;
@@ -280,7 +315,9 @@ export function level3Outcome(s: Knot): LevelOutcome {
       ? "An accord that met both sides' needs"
       : s.accord
         ? "A deal, but the real needs were left out"
-        : "The rot reached the pool",
+        : s.rot >= 100
+          ? "The rot reached the pool"
+          : "You moved on before the two sides agreed",
     skills: { conflict: Math.max(5, Math.min(100, Math.round(skill))) },
     carry: {
       trust,

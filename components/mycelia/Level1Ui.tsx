@@ -18,6 +18,7 @@ import {
   CAST_RULES,
   councilMs,
   repliesFor,
+  replyLabel,
   castRules,
   type CastId,
   type Council,
@@ -37,16 +38,18 @@ const fmtClock = (ms: number) => {
 type Feeling = { word: string; trust: number; mood: Mood; color: string };
 
 /** How a mushroom feels right now, from its place in the council. */
-function feeling(id: CastId, st: Status, found: boolean): Feeling {
+function feeling(id: CastId, st: Status, found: boolean, firstTry = true): Feeling {
   const quiet = castRules(id).voice === "quiet";
   if (!found) return { word: "Hiding", trust: 0, mood: "calm", color: "rgba(255,255,255,0.45)" };
-  if (st === "glowing") return { word: "Safe", trust: 1, mood: "happy", color: "#7fd1a3" };
+  if (st === "glowing") return { word: "Shared ✓", trust: 1, mood: "happy", color: "#7fd1a3" };
   if (st === "silenced") return { word: "Hurt", trust: 0.15, mood: "sad", color: C.coral };
+  // Spoken to before, and it went badly: it can be won back.
+  if (st === "dim" && !firstTry) return { word: "Try again", trust: 0.25, mood: "sad", color: "#ffb3a8" };
   if (st === "sharing")
     return { word: "Opening up", trust: quiet ? 0.4 : 0.6, mood: "calm", color: C.amber };
   return quiet
-    ? { word: "Shy", trust: 0.35, mood: "sad", color: "#a9c7c2" }
-    : { word: "Restless", trust: 0.45, mood: "calm", color: "#a9c7c2" };
+    ? { word: "Not spoken to", trust: 0.35, mood: "sad", color: C.amber }
+    : { word: "Not spoken to", trust: 0.45, mood: "calm", color: C.amber };
 }
 
 /** Top left: which level, the clock and the points. */
@@ -72,7 +75,7 @@ export function TitleCard({ s, talking }: { s: Council; talking?: boolean }) {
 export function Roster({ s, found }: { s: Council; found: Set<CastId> }) {
   const rows: RosterRow[] = CAST_RULES.map((c) => {
     const seen = found.has(c.id);
-    const f = feeling(c.id, s.members[c.id].status, seen);
+    const f = feeling(c.id, s.members[c.id].status, seen, s.members[c.id].firstTry);
     return {
       id: c.id,
       word: f.word,
@@ -80,6 +83,13 @@ export function Roster({ s, found }: { s: Council; found: Set<CastId> }) {
       value: f.trust,
       mood: f.mood,
       lit: seen ? 0.3 + f.trust * 0.7 : 0.15,
+      state: !seen
+        ? undefined
+        : s.members[c.id].status === "glowing"
+          ? "done"
+          : s.members[c.id].firstTry
+            ? "new"
+            : "retry",
     };
   });
   return <TeamRoster rows={rows} />;
@@ -250,12 +260,16 @@ export function TalkPanel({
         if (e.key === "2") onInterrupt("let");
         return;
       }
+      if (talk.step === "answered") {
+        if (e.key === "1") onLeave();
+        return;
+      }
       const r = repliesFor(s.seed, talk.id)[Number(e.key) - 1];
       if (r) onReply(r.id);
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [talk, s.seed, onReply, onInterrupt]);
+  }, [talk, s.seed, onReply, onInterrupt, onLeave]);
   if (!talk) return null;
   const who = castRules(talk.id);
   const by = talk.by ? castRules(talk.by) : null;
@@ -263,6 +277,34 @@ export function TalkPanel({
   const tag = (good: boolean) =>
     s.relaxed ? <EffectTag good={good}>{good ? "+ Trust" : "− Trust"}</EffectTag> : undefined;
   const interrupted = talk.step === "interrupted" && by;
+  // It answered what you asked: what it said, then what it adds now it feels safe.
+  if (talk.step === "answered" && talk.reply) {
+    const answer = talk.reply === "why" ? who.answers.why : who.answers.more;
+    return (
+      <Dialogue
+        who={talk.id}
+        text={`“${answer}”`}
+        mood="happy"
+        onClose={onLeave}
+        closeLabel="Close"
+        label={`${who.name} feels safe with you`}
+        aside={
+          <div className="mt-1.5 space-y-1 text-[0.85rem]">
+            <p className="text-white/75">
+              <span className="font-semibold uppercase tracking-wide text-[#F2B84B]/80">You asked:</span> “
+              {replyLabel(talk.id, talk.reply)}”
+            </p>
+            <p className="text-white/85">“{who.thanks}”</p>
+            <p style={{ color: "#9be3b8" }}>
+              <b>Clue for later:</b> {who.clue.title}. {who.clue.text}
+            </p>
+          </div>
+        }
+      >
+        <ChoiceCard row n={1} title={`“Thank you, ${who.name}. That helps the whole grove.”`} onClick={onLeave} />
+      </Dialogue>
+    );
+  }
   return (
     <Dialogue
       who={talk.id}
@@ -307,8 +349,7 @@ export function TalkPanel({
             row
             key={r.id}
             n={i + 1}
-            title={`“${r.label}”`}
-            line={r.line}
+            title={`“${replyLabel(talk.id, r.id)}”`}
             onClick={() => onReply(r.id)}
             tag={tag(r.good)}
             tone={s.relaxed && !r.good ? "bad" : "neutral"}

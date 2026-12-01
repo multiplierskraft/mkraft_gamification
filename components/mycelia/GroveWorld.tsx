@@ -2,7 +2,7 @@ import { Sparkles, Stars } from "@react-three/drei";
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check } from "lucide-react";
+import { Check, RotateCcw } from "lucide-react";
 import * as THREE from "three";
 
 import { cn } from "@/lib/utils";
@@ -28,6 +28,9 @@ import { T } from "@/engine/grove/tuning";
 import { BLAST_DIVE, GloomLayer, GloomToast } from "./GloomWorld";
 import { gloom } from "./gloom";
 import { ChoiceKeys } from "./hud";
+import { BlightField, RotFlash } from "./Blight";
+import { UnfinishedBusiness, useThreadOwners } from "./business";
+import { MistakeWarning } from "./levelbar";
 import { BlastOverlay, PauseOverlay } from "./ui";
 import { registerPlayer } from "./whereabouts";
 
@@ -119,6 +122,11 @@ export type CastView = {
   waiting?: boolean;
   /** Already spoken with in this level: its name tag shows a tick. */
   done?: boolean;
+  /**
+   * Where it stands with you this level, for its name tag: not spoken to yet ("new"), or spoken
+   * to but it went badly and is worth another try ("retry"). Done ones use `done`.
+   */
+  mark?: "new" | "retry" | null;
 };
 
 /**
@@ -280,6 +288,8 @@ export function GroveWorld({
     }, 150);
     return () => clearInterval(id);
   }, []);
+  // Mushrooms with unfinished business from an earlier level: a mark on their name tags.
+  const owed = useThreadOwners(active ? run : null);
   const nearbyRef = useRef(nearby);
   nearbyRef.current = nearby;
   live.current.heart = heart;
@@ -497,6 +507,7 @@ export function GroveWorld({
           <LabelProjector labels={labels} live={live} />
           <LongDark live={live} />
           <GloomLayer live={live} />
+          <BlightField run={run} />
           {children}
           <Sparkles
             count={quality === "high" ? 500 : 140}
@@ -536,6 +547,7 @@ export function GroveWorld({
                   view={cast[c.id]}
                   post={posts?.[c.id]}
                   near={nearby === c.id && playing && !moveBlock}
+                  owed={owed.has(c.id)}
                 />
               </div>
             ))}
@@ -557,10 +569,13 @@ export function GroveWorld({
             <RegionBanner live={live} />
           </>
         )}
+        {active && !moveBlock && !focus && run && <UnfinishedBusiness run={run} />}
         {/* Always on, conversations included (where a level may set `active` off). */}
+        <RotFlash />
         <GloomToast />
         <PauseOverlay />
         <BlastOverlay />
+        <MistakeWarning />
         <ChoiceKeys />
         {overlay}
         {tab && (
@@ -843,12 +858,15 @@ function CastLabel({
   view,
   post,
   near,
+  owed,
 }: {
   c: CastMember;
   view: CastView;
   post?: string;
   /** You're next to it: holding Space would start a conversation. */
   near?: boolean;
+  /** It has unfinished business with you from an earlier level. */
+  owed?: boolean;
 }) {
   if (view.hidden) return null;
   const bubble = view.bubble;
@@ -899,8 +917,30 @@ function CastLabel({
         }}
       >
         {view.done && <Check className="h-3.5 w-3.5 text-[#7fd1a3]" strokeWidth={3} aria-label="Spoken with" />}
+        {!view.done && view.mark === "new" && (
+          <span className="h-2 w-2 rounded-full bg-[#F2B84B] shadow-[0_0_6px_#F2B84B]" aria-label="Not spoken to yet" />
+        )}
+        {!view.done && view.mark === "retry" && (
+          <RotateCcw className="h-3.5 w-3.5 text-[#E86A5A]" strokeWidth={3} aria-label="Try again" />
+        )}
         {castRules(c.id).name}
+        {owed && (
+          <span className="rounded-full bg-[#F2B84B] px-1.5 text-[11px] font-bold leading-4 text-[#0B2B2B]" title="Unfinished business">
+            !
+          </span>
+        )}
       </div>
+      {!near && !view.done && view.mark && (
+        <div
+          className="rounded-full px-2 py-px text-[11px] font-semibold"
+          style={{
+            background: view.mark === "new" ? "rgba(242,184,75,0.18)" : "rgba(232,106,90,0.2)",
+            color: view.mark === "new" ? "#ffd98a" : "#ffb3a8",
+          }}
+        >
+          {view.mark === "new" ? "Not spoken to yet" : "Try again"}
+        </div>
+      )}
       {near && (
         <div className="animate-fade-in flex items-center gap-1.5 rounded-full bg-black/70 px-2.5 py-0.5 text-[12px] text-white/90">
           Hold

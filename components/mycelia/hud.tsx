@@ -93,6 +93,8 @@ export type RosterRow = {
   lit?: number;
   /** The one you're dealing with now. */
   active?: boolean;
+  /** Where it stands with you this level, shown on the portrait: spoken with, not yet, or try again. */
+  state?: "done" | "new" | "retry";
 };
 
 /**
@@ -133,10 +135,20 @@ export function Roster({ rows, row }: { rows: RosterRow[]; row?: boolean }) {
                   <Portrait id={r.id} size={38} mood={r.mood} lit={r.lit ?? 1} />
                 </span>
               </span>
-              <span
-                className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[#0a201d]"
-                style={{ background: ring }}
-              />
+              {r.state ? (
+                <span
+                  className="absolute -bottom-1 -right-1 grid h-[18px] w-[18px] place-items-center rounded-full border-2 border-[#0a201d] text-[10px] font-bold text-[#0B2B2B]"
+                  style={{ background: r.state === "done" ? "#7fd1a3" : r.state === "new" ? C.amber : C.coral }}
+                  aria-label={r.state === "done" ? "Spoken with" : r.state === "new" ? "Not spoken to yet" : "Try again"}
+                >
+                  {r.state === "done" ? "✓" : r.state === "new" ? "•" : "↺"}
+                </span>
+              ) : (
+                <span
+                  className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[#0a201d]"
+                  style={{ background: ring }}
+                />
+              )}
             </span>
             <span className={cn("min-w-0 leading-tight", r.active ? "block" : "hidden group-hover:block")}>
               <span className="block whitespace-nowrap text-[0.85rem] font-semibold">{castRules(r.id).name}</span>

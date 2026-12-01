@@ -189,6 +189,40 @@ for (const t of TASKS) t.choices = (run) => choicesFor(t, run);
 
 export const taskOf = (id: TaskId) => TASKS.find((t) => t.id === id)!;
 
+/**
+ * What each task's mushroom remembers from earlier in the run: one line, added to its prompt,
+ * so the finale answers to what you did before (and the player sees why a choice is or isn't sure).
+ */
+export const MEMORY: Record<TaskId, Record<string, string>> = {
+  water: {
+    accord: "Since the accord at the pool, the north spring runs again. Both banks are ready to carry the water.",
+    cause: "You proved the blocked north spring was the cause. The stones are still in the channel.",
+    none: "Nobody is sure the north spring is the answer. The accord and the cause were both left open.",
+  },
+  flare: {
+    trusted: "They both trust you to be fair to them.",
+    wary: "Neither of them is sure you'll be fair.",
+  },
+  message: {
+    clear: "Your last warning travelled the roots without a single mistake. They'll listen for your words.",
+    garbled: "Last time the warning arrived garbled. Some roots still doubt what they hear.",
+  },
+  quiet: {
+    heard: "At the council you made room for Morel. Morel remembers.",
+    unheard: "At the council Morel was never really heard.",
+  },
+};
+
+/** Which memory a task's mushroom has, from the run. */
+export function memoryOf(id: TaskId, run: Run): string {
+  const m = MEMORY[id];
+  if (id === "water") return run.accord === "full" ? m.accord : run.causeFound ? m.cause : m.none;
+  if (id === "flare")
+    return (run.trust.puffball ?? 0) >= 0.6 && (run.trust.inkcap ?? 0) >= 0.6 ? m.trusted : m.wary;
+  if (id === "message") return run.shortcut ? m.clear : m.garbled;
+  return run.clues.includes("morel") ? m.heard : m.unheard;
+}
+
 /** What an answer of each quality does (the numbers are in tuning.ts). */
 const effect = (q: Quality) =>
   q === "good"
@@ -265,7 +299,9 @@ export type FinaleAction =
   | { type: "open"; id: TaskId }
   | { type: "close" }
   | { type: "choose"; index: number; run: Run }
-  | { type: "rest" };
+  | { type: "rest" }
+  /** Move on with tasks undone: the dark is allowed to come. */
+  | { type: "end" };
 
 const fb = (text: string, tone: "good" | "bad" | "neutral", points?: number) => ({
   key: Date.now() + Math.random(),
@@ -276,19 +312,23 @@ const fb = (text: string, tone: "good" | "bad" | "neutral", points?: number) => 
 
 export const tasksDone = (s: Finale) => Object.keys(s.done).length;
 
+/** How fast the Long Dark comes, per second. A tired Elder lets it speed up. */
+export const darkRate = (s: Finale) =>
+  (1 / T.longDarkSeconds) *
+  (s.relaxed ? T.relaxedPace : 1) *
+  Math.max(T.darkRateFloor, 1 - s.helpers.length * T.helperSlow) *
+  (s.energy < T.tiredBelow ? T.tiredPace : 1);
+
+/** Time left before the dark arrives, ms, at the pace it's coming now. */
+export const darkLeft = (s: Finale) => ((1 - s.dark) / darkRate(s)) * 1000;
+
 export function finale(s: Finale, a: FinaleAction): Finale {
   switch (a.type) {
     case "begin":
       return { ...s, phase: "play" };
     case "tick": {
       if (s.phase !== "play") return s;
-      // Every mushroom who trusts you slows the dark; a tired Elder lets it speed up.
-      const rate =
-        (1 / T.longDarkSeconds) *
-        (s.relaxed ? T.relaxedPace : 1) *
-        Math.max(T.darkRateFloor, 1 - s.helpers.length * T.helperSlow) *
-        (s.energy < T.tiredBelow ? T.tiredPace : 1);
-      const dark = s.dark + (a.dt / 1000) * rate;
+      const dark = s.dark + (a.dt / 1000) * darkRate(s);
       return dark >= 1 ? { ...s, dark: 1, phase: "end", open: null } : { ...s, dark };
     }
     case "extend": {
@@ -300,6 +340,8 @@ export function finale(s: Finale, a: FinaleAction): Finale {
       return s.phase === "play" && !s.done[a.id] ? { ...s, open: a.id } : s;
     case "close":
       return { ...s, open: null };
+    case "end":
+      return s.phase === "play" ? { ...s, phase: "end", open: null } : s;
     case "choose": {
       if (!s.open || s.phase !== "play") return s;
       const task = taskOf(s.open);
@@ -311,7 +353,11 @@ export function finale(s: Finale, a: FinaleAction): Finale {
         ...s,
         open: null,
         done: { ...s.done, [s.open]: c.quality },
-        dark: Math.max(0, Math.min(1, s.dark + e.dark + shortcutBonus)),
+        // Every mushroom who trusts you holds the dark back a little more as each task is done.
+        dark: Math.max(
+          0,
+          Math.min(1, s.dark + e.dark + shortcutBonus - s.helpers.length * T.helperPushBack),
+        ),
         light: Math.min(1, s.light + e.light),
         energy: Math.max(0, s.energy + e.energy),
         points: s.points + e.points,
@@ -350,8 +396,10 @@ export function level5Outcome(s: Finale): LevelOutcome {
     shadow: s.shadow,
     summary: woke(s)
       ? `The Heartwood woke before the Long Dark was ${Math.round(s.dark * 100)}% of the way in`
-      : "The Long Dark reached the Heartwood",
+      : s.dark >= 1
+        ? "The Long Dark reached the Heartwood"
+        : `You moved on with ${tasksDone(s)} of 4 tasks done`,
     skills: { strategy: Math.max(5, Math.min(100, 25 + good * 18 + (woke(s) ? 10 : 0))) },
-    carry: { energy: s.energy - s.startEnergy },
+    carry: { energy: s.energy - s.startEnergy, finale: { ...s.done } },
   };
 }

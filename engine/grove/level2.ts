@@ -43,25 +43,32 @@ export const PHRASES: { id: Phrase; label: string; coach: string }[] = [
   },
 ];
 
-/** What each mushroom says back: what you meant, or what it got wrong. */
-export const ECHOES: Record<CastId, { right: string; wrong: string }> = {
+/**
+ * What each mushroom says when the warning reaches it (`ask`, in its own voice), and what it says
+ * back: what you meant, or what it got wrong.
+ */
+export const ECHOES: Record<CastId, { ask: string; right: string; wrong: string }> = {
   inkcap: {
+    ask: "I'll write it down exactly. What did Morel see?",
     right: "So the rot began at the old pool, and we close its roots before dark?",
     wrong: "So… we close every root in the grove, right now?",
   },
   bracket: {
+    ask: "If this is about the pool, I need to hear it straight. What's the warning?",
     right: "The old pool is the start of it. Its roots must be closed before night.",
     wrong: "The east roots caused this. We cut them off?",
   },
   puffball: {
+    ask: "Quick, quick! What's happening? What do we do?",
     right: "Got it: the old pool, close its roots, before dark!",
     wrong: "Flood the old pool! Before dark! Yes?",
   },
   chanterelle: {
+    ask: "I'm the last before the Heartwood. Tell me clearly, and I'll pass it on.",
     right: "The rot is from the old pool. Its roots get closed tonight.",
     wrong: "We have until tomorrow to look at the water. Fine.",
   },
-  morel: { right: "", wrong: "" },
+  morel: { ask: "", right: "", wrong: "" },
 };
 
 export type Hop = {
@@ -89,6 +96,11 @@ export type Relay = {
   feed: { key: number; text: string; tone: "good" | "bad" | "neutral"; points?: number } | null;
   /** Trust changes for the run. */
   trust: Partial<Record<CastId, number>>;
+  /** Time on the level clock, ms, and extra time a facilitator gave. */
+  t: number;
+  extraMs: number;
+  /** The warning reached the Heartwood (false: the level ended before it did). */
+  delivered: boolean;
 };
 
 export const newRelay = (run?: Pick<Run, "seed"> | null): Relay => ({
@@ -103,6 +115,9 @@ export const newRelay = (run?: Pick<Run, "seed"> | null): Relay => ({
   shadow: { command: 0, avoid: 0, collaborate: 0 },
   feed: null,
   trust: {},
+  t: 0,
+  extraMs: 0,
+  delivered: false,
 });
 
 export type RelayAction =
@@ -113,7 +128,17 @@ export type RelayAction =
   | { type: "leave" }
   | { type: "arrived" }
   | { type: "check"; check: "confirm" | "correct" }
-  | { type: "delivered" };
+  | { type: "delivered" }
+  /** The level clock (T.levelSeconds); a facilitator's extra time adds to it. */
+  | { type: "tick"; dt: number }
+  | { type: "extend"; ms: number }
+  /** Move on before the warning arrives: it carries forward as unfinished business. */
+  | { type: "end" };
+
+/** Time left on the level clock, ms (relaxed mode has no limit). */
+export const relayLeft = (s: Relay, relaxed: boolean) =>
+  relaxed ? Infinity : T.levelSeconds * 1000 + s.extraMs - s.t;
+const playing = (s: Relay) => s.phase !== "brief" && s.phase !== "end";
 
 const tag = (s: Shadow, k: keyof Shadow): Shadow => ({ ...s, [k]: s[k] + 1 });
 
@@ -128,6 +153,16 @@ export function relay(s: Relay, a: RelayAction, run: Run): Relay {
   switch (a.type) {
     case "begin":
       return { ...s, phase: "find" };
+    case "tick": {
+      if (!playing(s)) return s;
+      const next = { ...s, t: s.t + a.dt };
+      // Time's up: whatever hasn't reached the Heartwood stays unfinished.
+      return relayLeft(next, run.relaxed) <= 0 ? { ...next, phase: "end" } : next;
+    }
+    case "extend":
+      return playing(s) && a.ms > 0 ? { ...s, extraMs: s.extraMs + a.ms } : s;
+    case "end":
+      return playing(s) ? { ...s, phase: "end" } : s;
     case "heard":
       // At Morel: you hear the warning. At the next mushroom in the chain: you can send it.
       if (s.phase !== "find") return s;
@@ -229,7 +264,7 @@ export function relay(s: Relay, a: RelayAction, run: Run): Relay {
       };
     }
     case "delivered":
-      return s.phase === "arrive" ? { ...s, phase: "end" } : s;
+      return s.phase === "arrive" ? { ...s, phase: "end", delivered: true } : s;
   }
 }
 
@@ -252,24 +287,38 @@ export function level2Outcome(s: Relay): LevelOutcome {
   const vague = s.hops.filter((h) => h.phrase === "vague").length;
   const needless = s.hops.filter((h) => !h.misheard && h.check === "correct").length;
   const caught = s.hops.filter((h) => h.misheard && h.check === "correct").length;
+  // Older attempts have no `delivered`: they only ended by delivering.
+  const delivered = s.delivered ?? true;
+  const clear = delivered && s.distortion === 0;
+  const passed = s.hops.filter((h) => h.check !== undefined).length;
   return {
     level: 2,
-    won: s.distortion === 0,
+    won: clear,
     points: s.points,
     kind: "clarity",
     shadow: s.shadow,
-    badge: s.distortion === 0 ? "Clear Signal" : undefined,
-    summary:
-      s.distortion === 0
+    badge: clear ? "Clear Signal" : undefined,
+    summary: !delivered
+      ? `The warning never reached the Heartwood (${passed} of ${s.chain.length} passed it on)`
+      : s.distortion === 0
         ? "The warning arrived exactly as sent"
         : `${s.distortion} mistake${s.distortion === 1 ? "" : "s"} travelled to the Heartwood`,
     skills: {
       communication: Math.max(
         5,
-        Math.min(100, 95 - s.distortion * 22 - jargon * 10 - vague * 8 - needless * 5 + caught * 3),
+        Math.min(
+          100,
+          95 -
+            s.distortion * 22 -
+            jargon * 10 -
+            vague * 8 -
+            needless * 5 +
+            caught * 3 -
+            (delivered ? 0 : (s.chain.length - passed) * 12),
+        ),
       ),
     },
-    carry: { trust: s.trust, shortcut: s.distortion === 0, energy: -T.l2DistortionEnergy * s.distortion },
+    carry: { trust: s.trust, shortcut: clear, energy: -T.l2DistortionEnergy * s.distortion },
   };
 }
 

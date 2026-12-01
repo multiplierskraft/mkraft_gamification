@@ -152,10 +152,16 @@ let current: Attempt | null = null;
 
 /** Starts recording a level on the server. Actions before the server answers are kept. */
 export function beginAttempt(runId: string, level: number) {
-  const id = must(
-    api<{ attemptId: string }>("POST", `/api/grove/runs/${runId}/levels/${level}/attempts`),
-  )
-    .then((r) => r.attemptId)
+  const id = api<{ attemptId: string }>("POST", `/api/grove/runs/${runId}/levels/${level}/attempts`)
+    .then((r) => {
+      // The run was closed (a facilitator reset the whole game): start again from the top.
+      if (r.status === 409 && typeof window !== "undefined") {
+        window.location.reload();
+        return null;
+      }
+      if (r.status >= 300 || r.data === null) throw fail(r);
+      return r.data.attemptId;
+    })
     .catch((err) => {
       console.warn("Grove: couldn't start the level on the server.", err);
       return null;
@@ -242,7 +248,13 @@ function stop() {
 /** Is a level being recorded for the server right now? */
 export const recording = () => !!current;
 
-export type Control = { paused: boolean; by: "all" | "org" | "you" | null; extraMs: number };
+export type Control = {
+  paused: boolean;
+  by: "all" | "org" | "you" | null;
+  extraMs: number;
+  /** A facilitator reset this level ("level") or the whole game ("run") from the admin screen. */
+  ended?: "level" | "run" | null;
+};
 
 /**
  * Asks the server whether a facilitator has paused play for this player, and how much extra

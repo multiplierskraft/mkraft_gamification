@@ -7,6 +7,7 @@
  * (gloom.ts) and where hidden finds sit in the world (perks.ts).
  */
 export * from "./run";
+export * from "./forest";
 export * from "./gloom";
 export * from "./perks";
 export * from "./level1";

@@ -304,6 +304,32 @@ export async function adminAbandonRun(runId: string) {
   return { closed: runId };
 }
 
+/**
+ * Starts the level the player is on again: its attempt in progress is closed, so everything done
+ * in it (objectives, conversations, clock) is thrown away. The player's browser sees this on its
+ * next check-in and opens the level afresh. Finished levels are kept.
+ */
+export async function adminResetLevel(runId: string) {
+  const [run] = await db()
+    .select({ id: R.id, level: R.level, status: R.status })
+    .from(R)
+    .where(eq(R.id, runId))
+    .limit(1);
+  if (!run) throw new HttpError(404, "No such run.");
+  if (run.status !== "active") throw new HttpError(409, "This run is over: there's no level to reset.");
+  const closed = await db()
+    .update(A)
+    .set({ status: "abandoned", endedAt: new Date() })
+    .where(and(eq(A.runId, runId), eq(A.level, run.level), eq(A.status, "in_progress")))
+    .returning({ id: A.id });
+  if (!closed.length)
+    throw new HttpError(
+      409,
+      `The player isn't playing Level ${run.level} right now. It will start fresh when they open it.`,
+    );
+  return { level: run.level, reset: closed.length };
+}
+
 // ── Answers ──────────────────────────────────────────────────────────────────
 
 /** How often each answer was chosen, per question. */

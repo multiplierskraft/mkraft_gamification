@@ -5,6 +5,8 @@
  */
 import "server-only";
 
+import { MENDS } from "@/engine/grove/forest";
+
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 
 import { LESSON } from "@/engine/grove/content";
@@ -83,6 +85,9 @@ export async function reportForRun(row: RunRow, playerName: string) {
         style:
           "collaborate / command / avoid: the leadership style each answer shows.",
         skillScore: "0–100 per level, from the game's scoring rules.",
+        unfinished:
+          "A level can be left with objectives undone; they carry forward as unfinished business (promptId mend.*) that can be resolved in a later level. Gloom still circling at a level's end follows the player, and poor choices leave rot (0–100) in the forest.",
+        reflection: "What the player wrote in their journal (the Spore Log) after the level, in their own words.",
       },
       player: { name: playerName },
       run: {
@@ -100,6 +105,8 @@ export async function reportForRun(row: RunRow, playerName: string) {
         energyLeft: run.energy,
         sprintBonus: run.growthBonus,
         hiddenFinds: run.perks ?? [],
+        forestRot: run.forest?.blight ?? 0,
+        stillUnfinished: (run.forest?.threads ?? []).map((t) => ({ id: t.id, fromLevel: t.level, what: MENDS[t.id].summary })),
       },
       levels: LEVELS.map((l) => {
         const o = run.results.find((x) => x.level === l.n);

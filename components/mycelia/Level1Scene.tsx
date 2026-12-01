@@ -6,13 +6,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { T } from "@/engine/grove/tuning";
 
+import { RotPatch } from "./Blight";
 import { CAST } from "./cast";
+import { LevelBar } from "./levelbar";
 import { GroveWorld, type CastView } from "./GroveWorld";
 import { castViews, LevelEnd, useLevel } from "./level";
 import {
   CAST_RULES,
   castRules,
   council,
+  councilMs,
   newCouncil,
   results,
   level1Outcome,
@@ -97,6 +100,13 @@ export function Level1({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
       turned: st === "silenced",
       tone: st === "glowing" ? "good" : st === "silenced" ? "bad" : null,
       done: st === "glowing",
+      // Not talked to yet, or talked to and shut down: worth another try.
+      mark:
+        st === "glowing" || t?.id === id
+          ? null
+          : s.members[id].firstTry
+            ? "new"
+            : "retry",
       // What the one you're talking to says is in the panel below; over its head, just "…".
       waiting: t?.id === id || (!t && st === "dim"),
       bubble:
@@ -164,6 +174,17 @@ export function Level1({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
       focus={playing ? (s.talk?.id ?? null) : null}
       overlay={
         <>
+          {s.phase === "play" && playing && (
+            <LevelBar
+              level={1}
+              left={s.relaxed ? null : councilMs() + s.extraMs - s.t}
+              unfinished={[
+                ...(unfound.length ? [`${unfound.length} mushroom${unfound.length === 1 ? "" : "s"} still hiding`] : []),
+                ...(5 - lit > 0 ? [`${5 - lit} of 5 haven't shared what they know`] : []),
+              ]}
+              onEnd={() => dispatch({ type: "end" })}
+            />
+          )}
           {s.phase === "play" && playing && !s.talk && (
             <>
               <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-4">
@@ -235,11 +256,16 @@ export function Level1({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
               level: 1,
               name: "Safe Soil",
               won: s.endReason === "all",
-              title: s.endReason === "all" ? "The Heartwood stirs" : "The council ran out of time",
+              title:
+                s.endReason === "all"
+                  ? "The Heartwood stirs"
+                  : s.endReason === "early"
+                    ? "You moved on from the council"
+                    : "The council ran out of time",
               line:
                 s.endReason === "all"
                   ? "Every mushroom shared what it knows. The first ring of light has woken in the Heartwood."
-                  : `${r.silent.map((c) => c.name).join(", ")} never got to share. What they know is still hidden — and you'll miss it later.`,
+                  : `${r.silent.map((c) => c.name).join(", ")} never got to share. What they know is still hidden. It follows you as unfinished business: you can go back to them in a later level.`,
               stats: [
                 ["Shared", `${r.glowing.length} of 5`],
                 ["Glowed first time", `${r.firstTry.length}`],
@@ -278,6 +304,11 @@ export function Level1({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
       }
     >
       <HidingPlaces />
+      {/* Rot spreads where someone was shut down, until they're heard. */}
+      {CAST_RULES.filter((c) => !s.members[c.id].firstTry && s.members[c.id].status !== "glowing").map((c) => {
+        const sp = layout.spots[c.id];
+        return sp ? <RotPatch key={c.id} x={sp.x + 0.6} z={sp.z + 0.6} r={1.9} fresh /> : null;
+      })}
       {unfound.map((id) => (
         <Rustle key={id} at={layout.spots[id]!} />
       ))}

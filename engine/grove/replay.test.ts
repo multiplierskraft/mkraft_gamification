@@ -46,7 +46,12 @@ function play<S extends { phase: string }>(
 }
 
 const same = (a: LevelOutcome, b: LevelOutcome) => {
-  const strip = (o: LevelOutcome) => ({ ...o, heart: undefined });
+  // The replay adds what the Gloom did (heart, and the Gloom and rot carried on); the level doesn't.
+  const strip = (o: LevelOutcome) => ({
+    ...o,
+    heart: undefined,
+    carry: { ...o.carry, gloom: undefined, blight: undefined },
+  });
   expect(strip(b)).toEqual(strip(a));
 };
 
@@ -60,20 +65,26 @@ describe("Level 1 replay", () => {
       [0, "start", { relaxed: false }],
       [1000, "invite", { id: "puffball" }],
       [2000, "reply", { reply: "more" }],
+      // It answers; you close the conversation.
+      [2500, "leave"],
       [3000, "invite", { id: "chanterelle" }],
       [4000, "reply", { reply: "why" }],
+      [4500, "leave"],
       [5000, "$found", { id: "morel" }],
       [6000, "invite", { id: "morel" }],
       [7000, "reply", { reply: "risky" }],
       [20_000, "invite", { id: "morel" }],
       [21_000, "reply", { reply: "more" }],
+      [21_500, "leave"],
       [22_000, "$listen", { id: "inkcap" }],
       [23_000, "$found", { id: "inkcap" }],
       [24_000, "invite", { id: "inkcap" }],
       [25_000, "reply", { reply: "more" }],
+      [25_500, "leave"],
       [26_000, "$found", { id: "bracket" }],
       [27_000, "invite", { id: "bracket" }],
       [28_000, "reply", { reply: "more" }],
+      [28_500, "leave"],
     ];
     const client = play<Council>(newCouncil(), (s, a) => council(s, a as never), steps, {
       tick: true,
@@ -113,7 +124,7 @@ describe("Level 1 replay", () => {
     const client = play<Council>(newCouncil(), (s, a) => council(s, a as never), steps, {
       tick: true,
       starts: "start",
-      endAt: 6 * 60 * 1000 + 300,
+      endAt: T.councilSeconds * 1000 + 300,
     });
     const r = replayLevel(1, runWith(), client.events, { endTs: client.endTs });
     expect(client.state.endReason).toBe("time");
@@ -241,7 +252,7 @@ describe("Level 5 replay", () => {
     const client = play<Finale>(newFinale(run), (s, a) => finale(s, { ...a, run } as never), [[0, "begin"]], {
       tick: true,
       starts: "begin",
-      endAt: 400_000,
+      endAt: T.longDarkSeconds * 1000 + 10_000,
     });
     const r = replayLevel(5, run, client.events, { endTs: client.endTs });
     expect(r.ended).toBe(true);

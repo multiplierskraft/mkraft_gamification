@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useContext, type ReactNode } from "react";
+import { useContext, useSyncExternalStore, type ReactNode } from "react";
 
 import { BrandMark } from "@/components/Brand";
 import { cn } from "@/lib/utils";
@@ -21,7 +21,10 @@ import { cue, forest, useAudioSettings } from "./audio";
 import { BackContext } from "./back";
 import { CAST } from "./cast";
 import { Bar } from "./hud";
-import { ProgressPage } from "./Journey";
+import { BadgeHex, ProgressPage } from "./Journey";
+import { useBlight } from "./Blight";
+import { useOpenThreads } from "./business";
+import { badgeStore } from "./ui";
 import { castRules } from "./level1";
 import { C } from "./palette";
 import { Portrait } from "./Portraits";
@@ -142,6 +145,8 @@ export function TopNav({
         })}
       </nav>
       <div className="ml-auto flex items-center gap-2">
+        {run && <BadgeChip run={run} onOpen={() => onTab("progress")} />}
+        {run && <ForestChip run={run} />}
         {run && <HeartChip run={run} />}
         <div className="flex items-center gap-2.5 rounded-full border border-white/10 bg-white/5 p-1 2xl:pr-4">
           <Portrait id="elder" size={36} />
@@ -167,6 +172,48 @@ export function TopNav({
         </button>
       </div>
     </header>
+  );
+}
+
+/** Badges earned so far, in the top bar: lit hexagons, updated the moment one is won. */
+function BadgeChip({ run, onOpen }: { run: Run; onOpen: () => void }) {
+  const fresh = useSyncExternalStore(badgeStore.subscribe, badgeStore.get, badgeStore.get);
+  const earned = new Set([...badgesOf(run), ...fresh]);
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="hidden items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 md:flex"
+      title={earned.size ? `Badges: ${[...earned].join(", ")}` : "No badges yet"}
+      aria-label={`${earned.size} of ${BADGES.length} badges earned`}
+    >
+      <Award className="h-4 w-4" style={{ color: C.amber }} />
+      {BADGES.map((b) => (
+        <span key={b.id} className={cn("transition-opacity", earned.has(b.id) ? "opacity-100" : "hidden opacity-30 2xl:inline")}>
+          <BadgeHex id={b.id} earned={earned.has(b.id)} size={22} />
+        </span>
+      ))}
+      <span className="ml-0.5 text-[0.78rem] font-semibold tabular-nums text-white/70">
+        {earned.size}/{BADGES.length}
+      </span>
+    </button>
+  );
+}
+
+/** The forest's condition: rot left by earlier choices, and unfinished business still open. */
+function ForestChip({ run }: { run: Run }) {
+  const rot = Math.round(useBlight(run));
+  const open = useOpenThreads(run).length;
+  if (!rot && !open) return null;
+  return (
+    <div
+      className="hidden items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[0.78rem] 2xl:flex"
+      title="Rot spreads with poor choices and disasters, and stays from level to level. Good choices and resolving unfinished business clear it."
+    >
+      <span className="h-2.5 w-2.5 rounded-full" style={{ background: rot > 40 ? C.coral : rot > 15 ? C.amber : "#7fd1a3" }} />
+      <span className="tabular-nums">Rot {rot}%</span>
+      {open > 0 && <span className="border-l border-white/15 pl-2 text-[#F2B84B]">{open} unfinished</span>}
+    </div>
   );
 }
 

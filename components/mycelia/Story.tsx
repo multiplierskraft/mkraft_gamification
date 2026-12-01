@@ -1,12 +1,14 @@
 import {
   ArrowRight,
   ChevronsRight,
+  ClipboardList,
   Footprints,
   Gem,
   Ghost,
   GraduationCap,
   Leaf,
   Search,
+  Sprout,
   TreePine,
   Zap,
 } from "lucide-react";
@@ -40,7 +42,7 @@ const SLIDES: Slide[] = [
     ],
   },
   {
-    title: ["Meet Your", "Team"],
+    title: ["Meet the", "Grove"],
     text: "Five mushrooms each know something the grove needs. Some speak up first. Some are quiet, and hide at the edge of the glade.",
     elder: [
       "Every voice matters.",
@@ -83,8 +85,8 @@ const SLIDES: Slide[] = [
   },
   {
     title: ["Five Places,", "Five Skills"],
-    text: "Each part of the forest opens when the last is done, and each one asks something new of you as a leader.",
-    elder: ["One step at a time.", "Every place teaches me something about leading a team."],
+    text: "Each part of the forest opens when the last is done, and each one asks something new of you as a leader: whether you're a student, an intern, new to your first job or leading people already.",
+    elder: ["One step at a time.", "Every place teaches me something about leading."],
     art: (
       <ol className="mt-6 grid max-w-lg gap-2 sm:grid-cols-2">
         {LEVELS.map((l) => (
@@ -137,21 +139,21 @@ const SLIDES: Slide[] = [
   },
   {
     title: ["Before You", "Begin"],
-    text: "The whole game on one page: what you're aiming for, how to play, what stands in your way and what you'll take back to work.",
+    text: "The whole game on one page: what you're aiming for, how to keep the Heartwood healthy, what stands in your way and what you'll take with you.",
     elder: ["Ready when you are.", "Let's lead with trust, and bring the Heartwood back to life."],
     art: (
-      <div className="mt-5 grid max-w-2xl gap-2 sm:grid-cols-2">
+      <div className="mt-5 grid max-w-2xl gap-2 sm:grid-cols-2 xl:max-w-4xl xl:grid-cols-3">
         {(
           [
             [
               TreePine,
               "Your goal",
-              "The Heartwood is grey and lifeless. Bring it back: bright, healthy and flowering. Its health, 0 to 100, is your score.",
+              "The Heartwood is grey and lifeless. Bring it back: bright, healthy and flowering. Its health, 0 to 100, is your score. It starts at 20.",
             ],
             [
               Footprints,
               "How to play",
-              "Walk the forest (WASD, arrows or click). Find mushrooms, hold Space next to one to talk, and choose your answers with the arrow keys and Enter. Five places, one after another.",
+              "Walk the forest (WASD, arrows or click). Find mushrooms, hold Space next to one to talk, and choose your answers with the arrow keys and Enter. Five places, one after another, 15 minutes each.",
             ],
             [
               Ghost,
@@ -161,7 +163,17 @@ const SLIDES: Slide[] = [
             [
               GraduationCap,
               "What you'll learn",
-              "Psychological safety, clear communication, resolving conflict, problem solving with the information available, and leading with confidence.",
+              "Psychological safety, clear communication, resolving conflict, problem solving with the information available, and leading with confidence: in class, in a team or at work.",
+            ],
+            [
+              Sprout,
+              "To keep the Heartwood healthy",
+              "Each level can heal it by up to 16, if you show its skill well. Every disaster the Gloom brings costs 4. Reach 50 and it recovers. Reach 80 and wake it in the last level, and it blooms.",
+            ],
+            [
+              ClipboardList,
+              "If you can't finish something",
+              "You can always move on. Anything left undone, and any Gloom still around you, follows you into the next level, where you can still put it right.",
             ],
           ] as const
         ).map(([Icon, k, v]) => (

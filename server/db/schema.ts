@@ -155,6 +155,8 @@ export const groveRuns = pgTable(
     health: smallint("health").notNull().default(20),
     growthBonus: smallint("growth_bonus").notNull().default(0),
     perks: text("perks").array().notNull().default(sql`'{}'::text[]`),
+    /** What the levels left behind: Gloom that follows you, rot, unfinished business (engine Forest). */
+    forest: jsonb("forest").$type<Record<string, unknown>>(),
     ending: ending("ending"),
     startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
     endedAt: timestamp("ended_at", { withTimezone: true }),

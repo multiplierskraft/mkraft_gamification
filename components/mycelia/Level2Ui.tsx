@@ -4,13 +4,12 @@ import { useEffect, useMemo } from "react";
 
 import {
   ChoiceCard,
+  Dialogue,
   EffectTag,
-  KeyTag,
   LevelTitle,
   Objective as ObjectiveCard,
   Roster,
   SideCard,
-  Speaker,
   type RosterRow,
 } from "./hud";
 import { castRules, type CastId } from "./level1";
@@ -187,10 +186,13 @@ export function PhraseChoices({
   s,
   run,
   onPick,
+  onLeave,
 }: {
   s: Relay;
   run: Run;
   onPick: (p: Phrase) => void;
+  /** Step back before choosing your words. */
+  onLeave: () => void;
 }) {
   // Vary the order each hop so the plain one isn't always in the same place.
   const order = useMemo(() => phrasesFor(s.seed, s.hop), [s.seed, s.hop]);
@@ -203,29 +205,28 @@ export function PhraseChoices({
     return () => window.removeEventListener("keydown", key);
   }, [order, onPick]);
   return (
-    <div className="pointer-events-auto w-full max-w-4xl space-y-3">
-      <Speaker who={s.chain[s.hop]} text="I'm listening. What did Morel see?" mood="calm" />
-      <div className="grid gap-3 md:grid-cols-3">
-        {order.map((p, i) => {
-          const good = p.id === "plain";
-          return (
-            <ChoiceCard
-              key={p.id}
-              title={`“${p.label}”`}
-              onClick={() => onPick(p.id)}
-              tag={
-                run.relaxed ? (
-                  <EffectTag good={good}>{good ? "+ Clarity" : "− Clarity"}</EffectTag>
-                ) : (
-                  <KeyTag n={i + 1} />
-                )
-              }
-              tone={run.relaxed && !good ? "bad" : "neutral"}
-            />
-          );
-        })}
-      </div>
-    </div>
+    <Dialogue
+      who={s.chain[s.hop]}
+      text="“I'm listening. What did Morel see?”"
+      mood="calm"
+      label="How do you pass on the warning?"
+      onClose={onLeave}
+    >
+      {order.map((p, i) => {
+        const good = p.id === "plain";
+        return (
+          <ChoiceCard
+            row
+            key={p.id}
+            n={i + 1}
+            title={`“${p.label}”`}
+            onClick={() => onPick(p.id)}
+            tag={run.relaxed ? <EffectTag good={good}>{good ? "+ Clarity" : "− Clarity"}</EffectTag> : undefined}
+            tone={run.relaxed && !good ? "bad" : "neutral"}
+          />
+        );
+      })}
+    </Dialogue>
   );
 }
 
@@ -248,33 +249,33 @@ export function EchoChoices({
     return () => window.removeEventListener("keydown", key);
   }, [onCheck]);
   const wrong = !!s.hops[s.hop].misheard;
-  const tag = (n: number, good: boolean) =>
-    run.relaxed ? (
-      <EffectTag good={good}>{good ? "+ Clarity" : "− Clarity"}</EffectTag>
-    ) : (
-      <KeyTag n={n} />
-    );
+  const tag = (good: boolean) =>
+    run.relaxed ? <EffectTag good={good}>{good ? "+ Clarity" : "− Clarity"}</EffectTag> : undefined;
   return (
-    <div className="pointer-events-auto w-full max-w-4xl space-y-3">
-      <Speaker who={s.chain[s.hop]} text={`“${echoOf(s)}”`} mood="calm">
-        <p className="mt-1 text-[0.85rem] text-white/60">Is that what you meant?</p>
-      </Speaker>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <ChoiceCard
-          title="“Yes, that's it.”"
-          line="Confirm what they heard."
-          onClick={() => onCheck("confirm")}
-          tag={tag(1, !wrong)}
-          tone={run.relaxed && wrong ? "bad" : "neutral"}
-        />
-        <ChoiceCard
-          title="“Not quite — here it is again.”"
-          line="Correct them and say it again."
-          onClick={() => onCheck("correct")}
-          tag={tag(2, wrong)}
-          tone={run.relaxed && !wrong ? "bad" : "neutral"}
-        />
-      </div>
-    </div>
+    <Dialogue
+      who={s.chain[s.hop]}
+      text={`“${echoOf(s)}”`}
+      mood="calm"
+      label="Is that what you meant?"
+    >
+      <ChoiceCard
+        row
+        n={1}
+        title="“Yes, that's it.”"
+        line="Confirm what they heard."
+        onClick={() => onCheck("confirm")}
+        tag={tag(!wrong)}
+        tone={run.relaxed && wrong ? "bad" : "neutral"}
+      />
+      <ChoiceCard
+        row
+        n={2}
+        title="“Not quite — here it is again.”"
+        line="Correct them and say it again."
+        onClick={() => onCheck("correct")}
+        tag={tag(wrong)}
+        tone={run.relaxed && !wrong ? "bad" : "neutral"}
+      />
+    </Dialogue>
   );
 }

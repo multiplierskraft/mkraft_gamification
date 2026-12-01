@@ -6,7 +6,7 @@ import { levelOf, recordMyceliaRun } from "@/lib/game/profile";
 import type { Capability } from "@/lib/game/types";
 
 import { forest, unlockOnGesture, type ThemeId } from "./audio";
-import { BackContext } from "./back";
+import { BackContext, RestartLevelContext } from "./back";
 import { CAST } from "./cast";
 import { withHeart } from "./gloom";
 import { PERK_KIND, PerkContext, perkById } from "./perks";
@@ -263,9 +263,17 @@ export default function GroveScene() {
       );
     // Back from inside a level: leave it for the level list, after checking.
     const leave = () => setConfirmLeave(true);
+    // Start this level again from the beginning: a new attempt, a fresh level.
+    const restartLevel = () => {
+      abandonAttempt();
+      if (onServer(run)) beginAttempt(run.id, run.level);
+      setAttempt((a) => a + 1);
+    };
     return (
       <BackContext.Provider value={leave}>
-        <PerkContext.Provider value={perks}>{level}</PerkContext.Provider>
+        <RestartLevelContext.Provider value={restartLevel}>
+          <PerkContext.Provider value={perks}>{level}</PerkContext.Provider>
+        </RestartLevelContext.Provider>
         {confirmLeave && (
           <ConfirmDialog
             title="Leave this level?"

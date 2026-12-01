@@ -13,16 +13,25 @@ import type { LevelOutcome } from "@/engine/grove/run";
 
 export * from "@/engine/grove/gloom";
 
-let state: GloomState = {
+/** The Gloom in the browser: the engine's state, plus the moment it blasted you out (if it did). */
+export type LiveGloom = GloomState & {
+  blasted: number | null;
+  /** What each poor choice since the Gloom was last at zero was told: why you were blasted out. */
+  fed: string[];
+};
+
+let state: LiveGloom = {
   level: 0,
   gloom: 0,
   pending: false,
   disaster: null,
   disasters: 0,
   message: null,
+  blasted: null,
+  fed: [],
 };
 const listeners = new Set<() => void>();
-const set = (next: Partial<GloomState>) => {
+const set = (next: Partial<LiveGloom>) => {
   state = { ...state, ...next };
   listeners.forEach((l) => l());
 };
@@ -36,24 +45,48 @@ export const gloom = {
   },
   /** A level begins (or 0: back between levels). */
   reset: (level: number) =>
-    set({ level, gloom: 0, pending: false, disaster: null, disasters: 0, message: null }),
-  /** A choice was made: bad feeds the Gloom, good shrinks it. */
-  choice: (tone: "good" | "bad" | "neutral") => {
-    if (!state.level || tone === "neutral") return;
+    set({ level, gloom: 0, pending: false, disaster: null, disasters: 0, message: null, blasted: null, fed: [] }),
+  /**
+   * A choice was made: bad feeds the Gloom, good shrinks it. With `T.blastAt` creatures already
+   * circling, one more poor choice blasts you out: the level starts again.
+   */
+  choice: (tone: "good" | "bad" | "neutral", why?: string) => {
+    if (!state.level || tone === "neutral" || state.blasted) return;
     const g = GLOOM[state.level];
     if (tone === "bad") {
+      const fed = why ? [...state.fed, why].slice(-6) : state.fed;
+      if (T.blastAt > 0 && state.gloom >= T.blastAt)
+        return set({
+          fed,
+          blasted: performance.now(),
+          message: say(
+            `${g.creature} blasted you out of the level! Too many poor choices piled up. The level starts again.`,
+            "bad",
+          ),
+        });
       const n = state.gloom + 1;
       const strike = n >= T.disasterAt && !state.disaster && !state.pending;
+      // At the limit: a clear warning, whatever else is happening.
+      const warn =
+        T.blastAt > 0 && n === T.blastAt
+          ? say(
+              `The Gloom is at its limit. One more poor choice and ${g.creature.toLowerCase()} will blast you out of the level. Make a good choice to push it back.`,
+              "bad",
+            )
+          : null;
       return set({
+        fed,
         gloom: n,
         pending: strike || state.pending,
-        message: strike ? null : say(g.grows, "bad"),
+        message: warn ?? (strike ? null : say(g.grows, "bad")),
       });
     }
     const n = Math.max(0, state.gloom - 1);
+    // A good choice drives one away; with none left, the slate is clean.
+    const fed = n === 0 ? [] : state.fed.slice(1);
     if (n === 0 && (state.disaster || state.pending))
-      return set({ gloom: 0, pending: false, disaster: null, message: say(g.cleared, "good") });
-    set({ gloom: n });
+      return set({ fed, gloom: 0, pending: false, disaster: null, message: say(g.cleared, "good") });
+    set({ fed, gloom: n });
   },
   /** The world found a spot in your path: the disaster lands there. */
   strike: (x: number, z: number) => {
@@ -64,7 +97,9 @@ export const gloom = {
       disaster: { kind, x, z, r: kind === "fire" ? 1.8 : 2.3, born: performance.now() },
       disasters: state.disasters + 1,
       message: say(
-        `${DISASTER_NAME[kind]}! ${GLOOM[state.level].creature} blocked your path, and the Heartwood is losing health. Good choices will clear it.`,
+        `${DISASTER_NAME[kind]}! ${GLOOM[state.level].creature} blocked your path, and the Heartwood is losing health. Good choices will clear it.${
+          T.blastAt > 0 && state.gloom >= T.blastAt ? " One more poor choice and you'll be blasted out of the level." : ""
+        }`,
         "bad",
       ),
     });

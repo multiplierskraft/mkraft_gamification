@@ -226,6 +226,8 @@ const L1: Machine<Council, CouncilAction> = {
         const choice = oneOf(p.choice, ["wait", "let"] as const);
         return choice && { type: "interrupt", choice };
       }
+      case "leave":
+        return { type: "leave" };
       case "reply": {
         const reply = oneOf(p.reply, REPLIES.map((r) => r.id));
         return reply && { type: "reply", reply };
@@ -308,6 +310,7 @@ const L2: Machine<Relay, RelayAction> = {
       case "heard":
       case "arrived":
       case "delivered":
+      case "leave":
         return { type: e.type } as RelayAction;
       case "phrase": {
         const phrase = oneOf(p.phrase, PHRASES.map((x) => x.id));

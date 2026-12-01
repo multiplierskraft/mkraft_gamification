@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 
 import { cue } from "./audio";
 
@@ -97,7 +97,14 @@ export function useLevel<S extends { phase: string; feed?: Feed }, A>({
     };
   }, [screen, dispatch]);
 
-  const ticking = !!tick && state.phase === "play" && !paused;
+  // Blasted out by the Gloom: the clock stops and the burst plays. The level waits while the
+  // player reads what happened (BlastOverlay), and starts again when they're ready.
+  const blasted = useSyncExternalStore(gloom.subscribe, () => gloom.get().blasted, () => gloom.get().blasted);
+  useEffect(() => {
+    if (blasted) record("$blast");
+  }, [blasted]);
+
+  const ticking = !!tick && state.phase === "play" && !paused && !blasted;
   useEffect(() => {
     if (!ticking) return;
     let last = performance.now();
@@ -120,7 +127,7 @@ export function useLevel<S extends { phase: string; feed?: Feed }, A>({
     const f = state.feed;
     if (!f || f.key === fed.current) return;
     fed.current = f.key;
-    if (screen === "play") gloom.choice(f.tone);
+    if (screen === "play") gloom.choice(f.tone, (f as { text?: string }).text);
   }, [state.feed, screen]);
 
   // The end: the Heartwood stirs (or doesn't), then the results.

@@ -18,15 +18,16 @@ export const playerPos = (): Pos | null => reader?.() ?? null;
 export const WALK_AWAY = 7;
 
 /**
- * Keeps `item` on screen until it's closed, replaced, or the player walks `WALK_AWAY` from where
- * they were when it appeared. Returns the item to show (or null) and a close function.
+ * Keeps `item` on screen until it's closed, replaced, withdrawn by the game (null), or the player
+ * walks `WALK_AWAY` from where they were when it appeared. Returns the item to show (or null) and a close function.
  */
 export function useStickyMessage<T extends { key: number | string } | null>(item: T) {
   const [shown, setShown] = useState<T | null>(item);
   const [seen, setSeen] = useState<number | string | null>(item?.key ?? null);
-  // A new message replaces the old one at once.
-  if (item && item.key !== seen) {
-    setSeen(item.key);
+  // A new message replaces the old one at once; when the game takes it back (null), it goes.
+  const key = item?.key ?? null;
+  if (key !== seen) {
+    setSeen(key);
     setShown(item);
   }
   useEffect(() => {

@@ -1,4 +1,4 @@
-import { ArrowRight, Check, Leaf, MessageCircle, Target, X } from "lucide-react";
+import { ArrowRight, Check, Leaf, MessageCircle, Sparkles, Target, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
@@ -49,7 +49,7 @@ export function LevelTitle({
 }) {
   return (
     <div
-      className={cn(panel, "pointer-events-auto w-[19rem] px-4 py-3")}
+      className={cn(panel, "pointer-events-auto w-[17rem] px-4 py-3")}
       style={{ color: C.ivory }}
     >
       {talking ? (
@@ -65,13 +65,13 @@ export function LevelTitle({
       ) : (
         <>
           <Eyebrow>Level {n}</Eyebrow>
-          <div className="text-3xl leading-tight" style={serif}>
+          <div className="text-[1.65rem] leading-tight" style={serif}>
             {name}
           </div>
           <div className="text-[0.88rem]" style={{ color: C.amber }}>
             {skill}
           </div>
-          {about && <p className="mt-2 text-[0.85rem] leading-snug text-white/75">{about}</p>}
+          {about && <p className="mt-1.5 text-[0.8rem] leading-snug text-white/65">{about}</p>}
           {children && <div className="mt-2 border-t border-white/10 pt-2">{children}</div>}
         </>
       )}
@@ -96,50 +96,57 @@ export type RosterRow = {
 };
 
 /**
- * The team: a column down the left, or (`row`) a strip across the top. Each shows a
- * portrait, a word for its state and a bar.
+ * The team: a slim column of portraits down the left (or, with `row`, a strip across the top).
+ * Each portrait wears a ring in the colour of how it's doing, with a thin bar under it; the one
+ * you're dealing with now opens out with its name and state. Hover any to read it.
  */
 export function Roster({ rows, row }: { rows: RosterRow[]; row?: boolean }) {
   return (
     <ul
       className={cn(
         "pointer-events-auto",
-        row ? "hidden gap-1.5 rounded-2xl p-1.5 lg:flex" : "hidden w-72 space-y-2 md:block",
+        row ? "hidden gap-1.5 rounded-2xl p-1.5 lg:flex" : "hidden flex-col items-start gap-1.5 md:flex",
       )}
-      style={row ? { background: "rgba(10,32,29,0.82)" } : undefined}
+      style={row ? { background: "rgba(10,32,29,0.72)" } : undefined}
+      aria-label="Your team"
     >
-      {rows.map((r) => (
-        <li
-          key={r.id}
-          className={cn(
-            "flex items-center gap-3 rounded-full border py-1 pl-1",
-            row ? "w-40 pr-3" : "pr-4",
-            r.active ? "border-[#F2B84B]/80" : "border-transparent",
-          )}
-          style={{
-            color: C.ivory,
-            background: row
-              ? "rgba(255,255,255,0.04)"
-              : "linear-gradient(90deg, rgba(10,32,29,0.9), rgba(10,32,29,0.55))",
-          }}
-        >
-          <Portrait id={r.id} size={row ? 42 : 50} mood={r.mood} lit={r.lit ?? 1} />
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-[0.92rem] font-semibold leading-tight">
-              {castRules(r.id).name}
-            </div>
-            <div
-              className="truncate text-[0.76rem] leading-tight"
-              style={{ color: r.color ?? "#a9c7c2" }}
-            >
-              {r.word}
-            </div>
-            <div className="mt-1">
-              <Bar value={r.value} color={r.barColor ?? "#7fd1a3"} />
-            </div>
-          </div>
-        </li>
-      ))}
+      {rows.map((r) => {
+        const ring = r.color ?? "#a9c7c2";
+        return (
+          <li
+            key={r.id}
+            className={cn(
+              "group relative flex items-center gap-2 rounded-full border p-[3px] transition-all",
+              r.active
+                ? "border-[#F2B84B]/80 bg-[rgba(10,32,29,0.88)] pr-3.5 shadow-[0_0_18px_rgba(242,184,75,0.25)]"
+                : "border-transparent bg-[rgba(10,32,29,0.55)] hover:bg-[rgba(10,32,29,0.88)] hover:pr-3.5",
+            )}
+            style={{ color: C.ivory }}
+            title={`${castRules(r.id).name}: ${r.word}`}
+          >
+            <span className="relative">
+              <span
+                className="block rounded-full p-[2px]"
+                style={{ background: `conic-gradient(${r.barColor ?? ring} ${Math.round(Math.max(0, Math.min(1, r.value)) * 360)}deg, rgba(255,255,255,0.12) 0)` }}
+              >
+                <span className="block rounded-full bg-[#0a201d]">
+                  <Portrait id={r.id} size={38} mood={r.mood} lit={r.lit ?? 1} />
+                </span>
+              </span>
+              <span
+                className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[#0a201d]"
+                style={{ background: ring }}
+              />
+            </span>
+            <span className={cn("min-w-0 leading-tight", r.active ? "block" : "hidden group-hover:block")}>
+              <span className="block whitespace-nowrap text-[0.85rem] font-semibold">{castRules(r.id).name}</span>
+              <span className="block whitespace-nowrap text-[0.72rem]" style={{ color: ring }}>
+                {r.word}
+              </span>
+            </span>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -147,7 +154,7 @@ export function Roster({ rows, row }: { rows: RosterRow[]; row?: boolean }) {
 /** One line of a checklist. */
 export function Step({ done, children }: { done: boolean; children: ReactNode }) {
   return (
-    <li className="flex items-center gap-3 text-[0.92rem]">
+    <li className="flex items-center gap-2.5 text-[0.84rem]">
       <span
         className={cn(
           "grid h-5 w-5 shrink-0 place-items-center rounded-full border transition-colors",
@@ -193,11 +200,15 @@ export function SideCard({
   );
 }
 
-/** Right: what to do now, as a checklist. */
+/**
+ * Right: what to do. Always one clear "Now" (the first step not done yet) and how far along you
+ * are; the goal and the whole checklist open with "All steps". Anything the level adds (clues,
+ * a button) sits underneath.
+ */
 export function Objective({
   text,
   steps,
-  title = "Current Objective",
+  title = "Your goal",
   children,
 }: {
   text: string;
@@ -205,22 +216,70 @@ export function Objective({
   title?: string;
   children?: ReactNode;
 }) {
+  const [open, setOpen] = useState(false);
+  const now = steps.findIndex(([, done]) => !done);
+  const done = steps.filter(([, d]) => d).length;
   return (
-    <SideCard
-      title={title}
-      icon={<Target className="h-5 w-5" style={{ color: C.amber }} />}
-      className="hidden sm:block"
+    <div
+      className={cn(panel, "pointer-events-auto hidden w-[17.5rem] px-4 py-3 sm:block")}
+      style={{ color: C.ivory, background: "rgba(10,32,29,0.78)" }}
     >
-      <p className="text-[0.9rem] leading-snug text-white/80">{text}</p>
-      <ul className="mt-3 space-y-2">
-        {steps.map(([label, done]) => (
-          <Step key={label} done={done}>
-            {label}
-          </Step>
+      <div className="flex items-center gap-2 text-[0.7rem] font-semibold uppercase tracking-[0.16em] text-[#F2B84B]/90">
+        <Target className="h-3.5 w-3.5" />
+        <span className="flex-1">{title}</span>
+        <span className="tabular-nums tracking-normal text-white/55">
+          {done}/{steps.length}
+        </span>
+      </div>
+      <div className="mt-2 flex gap-1" aria-hidden>
+        {steps.map(([label, d], i) => (
+          <span
+            key={label}
+            className={cn(
+              "h-1 flex-1 rounded-full",
+              d ? "bg-[#F2B84B]" : i === now ? "animate-pulse bg-[#F2B84B]/45" : "bg-white/12",
+            )}
+          />
         ))}
-      </ul>
-      {children && <div className="mt-4 border-t border-white/10 pt-3">{children}</div>}
-    </SideCard>
+      </div>
+      {now >= 0 ? (
+        <div className="mt-2.5 flex gap-2.5 rounded-xl border border-[#F2B84B]/35 bg-[#F2B84B]/[0.08] px-3 py-2">
+          <span className="relative mt-1.5 flex h-2 w-2 shrink-0">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#F2B84B] opacity-60" />
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-[#F2B84B]" />
+          </span>
+          <div className="min-w-0">
+            <div className="text-[0.64rem] font-semibold uppercase tracking-[0.18em] text-[#F2B84B]/80">Now</div>
+            <div className="text-[0.95rem] font-semibold leading-snug">{steps[now][0]}</div>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-[#7fd1a3]/35 bg-[#7fd1a3]/10 px-3 py-2 text-[0.92rem] font-semibold">
+          <Check className="h-4 w-4 text-[#7fd1a3]" strokeWidth={3} /> All done
+        </div>
+      )}
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="mt-2 text-[0.75rem] text-white/50 hover:text-white"
+        aria-expanded={open}
+      >
+        {open ? "Hide steps" : "All steps"}
+      </button>
+      {open && (
+        <div className="mt-1.5">
+          <p className="text-[0.82rem] leading-snug text-white/70">{text}</p>
+          <ul className="mt-2 space-y-1.5">
+            {steps.map(([label, d]) => (
+              <Step key={label} done={d}>
+                {label}
+              </Step>
+            ))}
+          </ul>
+        </div>
+      )}
+      {children && <div className="mt-2.5 border-t border-white/10 pt-2.5 text-[0.88rem]">{children}</div>}
+    </div>
   );
 }
 
@@ -247,6 +306,12 @@ export function Speaker({
   const [closed, setClosed] = useState<string | null>(null);
   const said = typeof text === "string" ? text : null;
   if (closable && said !== null && closed === said) return null;
+  if (who === "elder")
+    return (
+      <ElderVoice text={text} onClose={closable && said !== null ? () => setClosed(said) : undefined}>
+        {children}
+      </ElderVoice>
+    );
   return (
     <div
       className="animate-rise-in pointer-events-auto flex w-full max-w-4xl items-center gap-4 rounded-[2rem] border border-white/15 px-4 py-3 backdrop-blur-md"
@@ -255,7 +320,7 @@ export function Speaker({
       <Portrait id={who} size={76} mood={mood} />
       <div className="min-w-0 flex-1">
         <div className="text-xl" style={{ ...serif, color }}>
-          {name ?? (who === "elder" ? "The Elder" : castRules(who).name)}
+          {name ?? castRules(who).name}
         </div>
         <div className="text-[1.02rem] leading-snug text-white/90">{text}</div>
         {children}
@@ -283,16 +348,54 @@ export function ChoiceCard({
   tone = "neutral",
   disabled,
   picked,
+  row,
+  n,
 }: {
   title: ReactNode;
   line?: ReactNode;
   onClick: () => void;
-  /** Bottom row: the key to press, or what the choice does. */
+  /** Bottom row: the key to press, or what the choice does. In a row: shown on the right. */
   tag?: ReactNode;
   tone?: "good" | "bad" | "neutral";
   disabled?: boolean;
   picked?: boolean;
+  /** As a line in a conversation's answer list (see `Dialogue`), not a card. */
+  row?: boolean;
+  /** Its number key, shown as a badge in a row. */
+  n?: number;
 }) {
+  if (row)
+    return (
+      <button
+        type="button"
+        data-choice
+        onClick={() => {
+          cue("choose");
+          onClick();
+        }}
+        disabled={disabled}
+        className={cn(
+          "group pointer-events-auto flex w-full items-center gap-3 rounded-xl border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+          "data-[active=true]:border-[#F2B84B] data-[active=true]:bg-[rgba(242,184,75,0.12)]",
+          tone === "bad"
+            ? "border-[#E86A5A]/45 bg-[rgba(70,22,18,0.55)] hover:border-[#E86A5A]"
+            : "border-white/10 bg-white/[0.03] hover:border-[#F2B84B]/70 hover:bg-white/[0.06]",
+        )}
+        style={{ color: C.ivory }}
+      >
+        {n !== undefined && (
+          <kbd className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-white/20 bg-black/30 font-sans text-[0.8rem] font-semibold text-white/80 group-data-[active=true]:border-[#F2B84B] group-data-[active=true]:bg-[#F2B84B] group-data-[active=true]:text-[#0B2B2B]">
+            {n}
+          </kbd>
+        )}
+        <span className="min-w-0 flex-1">
+          <span className="block text-[1.02rem] font-semibold leading-snug">{title}</span>
+          {line && <span className="mt-0.5 block text-[0.8rem] leading-snug text-white/55">{line}</span>}
+        </span>
+        {tag !== undefined && <span className="shrink-0 text-[0.78rem]">{tag}</span>}
+        <ArrowRight className="h-4 w-4 shrink-0 opacity-0 transition-opacity group-hover:opacity-70 group-data-[active=true]:opacity-100" />
+      </button>
+    );
   return (
     <button
       type="button"
@@ -440,4 +543,139 @@ export function ChoiceKeys() {
     };
   }, []);
   return null;
+}
+
+/**
+ * A conversation: who's speaking and what they said (the focus), then your answers as a list
+ * underneath. Arrows move along the answers, Enter or a number picks one, and "Step away" (Esc)
+ * leaves the conversation when there's a way out.
+ */
+export function Dialogue({
+  who,
+  name,
+  text,
+  mood,
+  aside,
+  label = "Your answer",
+  note,
+  onClose,
+  closeLabel = "Step away",
+  children,
+}: {
+  who: CastId | "elder";
+  /** Defaults to the character's name. */
+  name?: ReactNode;
+  /** What they said: the main line. */
+  text: ReactNode;
+  mood?: Mood;
+  /** Under their line: a second voice, how they feel, what they said before. */
+  aside?: ReactNode;
+  /** Over the answers. */
+  label?: ReactNode;
+  /** A hint between their line and your answers. */
+  note?: ReactNode;
+  /** Leaves the conversation (also on Escape); none: you have to answer. */
+  onClose?: () => void;
+  closeLabel?: string;
+  children: ReactNode;
+}) {
+  const color = who === "elder" ? "#bfeec4" : castOf(who).look.glow;
+  useEffect(() => {
+    if (!onClose) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || document.querySelector("[role=alertdialog]")) return;
+      e.preventDefault();
+      onClose();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [onClose]);
+  return (
+    <div
+      className="animate-rise-in pointer-events-auto w-full max-w-3xl overflow-hidden rounded-[1.6rem] border border-white/15 shadow-[0_18px_50px_rgba(0,0,0,0.45)] backdrop-blur-md"
+      style={{ background: "rgba(8,26,24,0.95)", color: C.ivory }}
+      role="dialog"
+      aria-label={typeof name === "string" ? name : who === "elder" ? "The Elder" : castRules(who).name}
+    >
+      <div className="flex items-start gap-4 px-5 pb-3 pt-4">
+        <Portrait id={who} size={64} mood={mood} />
+        <div className="min-w-0 flex-1">
+          <div className="text-[1.05rem]" style={{ ...serif, color }}>
+            {name ?? (who === "elder" ? "The Elder" : castRules(who).name)}
+          </div>
+          <p className="mt-0.5 text-[1.22rem] font-medium leading-snug text-white">{text}</p>
+          {aside}
+        </div>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 px-3 py-1 text-[0.8rem] text-white/70 hover:border-white/40 hover:text-white"
+          >
+            {closeLabel}
+            <kbd className="rounded border border-white/25 px-1 font-sans text-[0.68rem]">Esc</kbd>
+          </button>
+        )}
+      </div>
+      {note && <div className="mx-5 mb-2 text-[0.85rem] leading-snug text-white/70">{note}</div>}
+      <div className="border-t border-white/10 bg-black/25 px-3 pb-3 pt-2">
+        <div className="mb-1.5 flex items-center justify-between px-1.5 text-[0.7rem] font-semibold uppercase tracking-[0.16em] text-[#F2B84B]/85">
+          <span>{label}</span>
+          <span className="hidden normal-case tracking-normal text-white/40 sm:inline">
+            ↑ ↓ to choose · Enter to answer
+          </span>
+        </div>
+        <div className="grid gap-1.5">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The Elder, guiding you: not a chat box but a voice from the forest. The spirit floats in a
+ * soft halo, and the words glow in the storybook serif.
+ */
+function ElderVoice({ text, onClose, children }: { text: ReactNode; onClose?: () => void; children?: ReactNode }) {
+  return (
+    <div className="animate-float pointer-events-auto relative mx-auto flex w-full max-w-2xl items-center gap-4 py-2 pl-3 pr-5">
+      {/* The glow it speaks from. */}
+      <div
+        className="absolute inset-0 -z-10 rounded-[2.5rem]"
+        style={{
+          background:
+            "radial-gradient(ellipse 60% 120% at 12% 50%, rgba(191,238,196,0.30), transparent 70%), linear-gradient(90deg, rgba(8,34,30,0.82), rgba(8,34,30,0.45) 70%, rgba(8,34,30,0.15))",
+          boxShadow: "0 0 60px rgba(127,209,163,0.18), inset 0 0 0 1px rgba(191,238,196,0.16)",
+        }}
+        aria-hidden
+      />
+      <div className="relative shrink-0">
+        <span className="absolute -inset-3 animate-pulse rounded-full bg-[#bfeec4]/25 blur-xl" aria-hidden />
+        <span className="absolute -inset-1 rounded-full border border-[#bfeec4]/40" aria-hidden />
+        <Portrait id="elder" size={62} mood="happy" />
+        <Sparkles className="absolute -right-2 -top-1 h-4 w-4 text-[#ffe7a8] drop-shadow-[0_0_6px_rgba(255,231,168,0.9)]" aria-hidden />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-[#bfeec4]/80">
+          The Elder guides you
+        </div>
+        <p
+          className="mt-0.5 text-[1.12rem] leading-snug text-[#f3fbef]"
+          style={{ ...serif, fontWeight: 500, textShadow: "0 0 18px rgba(191,238,196,0.45)" }}
+        >
+          {text}
+        </p>
+        {children}
+      </div>
+      {onClose && (
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close"
+          className="grid h-7 w-7 shrink-0 place-items-center self-start rounded-full text-white/45 hover:bg-white/10 hover:text-white"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      )}
+    </div>
+  );
 }

@@ -25,9 +25,10 @@ import { NavPanel, TopNav, type Tab } from "./Nav";
 import { C } from "./palette";
 import { healthOf, type Run } from "./run";
 import { T } from "@/engine/grove/tuning";
-import { GloomLayer, GloomToast } from "./GloomWorld";
+import { BLAST_DIVE, GloomLayer, GloomToast } from "./GloomWorld";
+import { gloom } from "./gloom";
 import { ChoiceKeys } from "./hud";
-import { PauseOverlay } from "./ui";
+import { BlastOverlay, PauseOverlay } from "./ui";
 import { registerPlayer } from "./whereabouts";
 
 /** The night air: fog, and the sky where it meets the trees. */
@@ -554,11 +555,13 @@ export function GroveWorld({
               </>
             )}
             <RegionBanner live={live} />
-            <PauseOverlay />
-            <ChoiceKeys />
-            <GloomToast />
           </>
         )}
+        {/* Always on, conversations included (where a level may set `active` off). */}
+        <GloomToast />
+        <PauseOverlay />
+        <BlastOverlay />
+        <ChoiceKeys />
         {overlay}
         {tab && (
           <NavPanel
@@ -979,6 +982,15 @@ function Player({ live, input }: { live: React.RefObject<Live>; input: React.Ref
     }
     g.position.copy(l.player);
     g.rotation.y = l.facing;
+    // Blasted out by the Gloom: the spirit shudders as they close in, then bursts and is gone.
+    const blasted = gloom.get().blasted;
+    if (blasted) {
+      const t = (performance.now() - blasted) / 1000;
+      const shake = t < BLAST_DIVE ? Math.sin(t * 60) * 0.08 * (t / BLAST_DIVE) : 0;
+      g.position.x += shake;
+      g.position.z += shake * 0.6;
+      g.scale.setScalar(t < BLAST_DIVE ? 1 + 0.15 * (t / BLAST_DIVE) : Math.max(0.001, 1.15 - (t - BLAST_DIVE) * 6));
+    } else if (g.scale.x !== 1) g.scale.setScalar(1);
     gliding.current = moving ? 1 : 0;
     if (marker.current) {
       marker.current.visible = !!inp.target;

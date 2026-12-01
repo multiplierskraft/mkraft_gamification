@@ -61,3 +61,34 @@ describe("extra time", () => {
     expect((r.state as Knot).rot).toBeCloseTo(T.rotStart, 0);
   });
 });
+
+describe("stepping away from a conversation", () => {
+  it("Level 1: leaves without an answer, and the mushroom can be asked again", () => {
+    const events = [
+      ev(1, "start", 0),
+      ev(2, "invite", 500, { id: "puffball" }),
+      ev(3, "leave", 1000),
+      ev(4, "invite", 1500, { id: "puffball" }),
+      ev(5, "reply", 2000, { reply: "more" }),
+    ];
+    const r = replayLevel(1, run(), events, {});
+    const s = r.state as Council;
+    expect(s.members.puffball.status).toBe("glowing");
+    expect(s.dims).toBe(0);
+    expect(r.issues).toEqual([]);
+  });
+
+  it("Level 2: steps back before choosing words, then passes the warning on", () => {
+    const events = [
+      ev(1, "begin", 0),
+      ev(2, "heard", 500),
+      ev(3, "heard", 1000),
+      ev(4, "leave", 1500),
+      ev(5, "heard", 2000),
+      ev(6, "phrase", 2500, { phrase: "plain" }),
+    ];
+    const r = replayLevel(2, run(), events, {});
+    expect(r.issues).toEqual([]);
+    expect((r.state as { phase: string }).phase).toBe("travel");
+  });
+});

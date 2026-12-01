@@ -37,6 +37,92 @@ export function GloomLayer({ live }: { live: React.RefObject<Live> }) {
         <Wraith key={i} i={i} live={live} />
       ))}
       {g.disaster && <DisasterMesh key={g.disaster.born} d={g.disaster} />}
+      {g.blasted && <Blast key={g.blasted} born={g.blasted} live={live} />}
+    </group>
+  );
+}
+
+/** The blast: the creatures dive in for this long (seconds), then the spirit bursts. */
+export const BLAST_DIVE = 0.55;
+
+/**
+ * Blasted out: the creatures have closed in, and the spirit bursts in a flash, a shockwave
+ * ring and a spray of sparks. (The spirit itself shrinks away in GroveWorld's Player.)
+ */
+function Blast({ born, live }: { born: number; live: React.RefObject<Live> }) {
+  const root = useRef<THREE.Group>(null);
+  const ring = useRef<THREE.Mesh>(null);
+  const ring2 = useRef<THREE.Mesh>(null);
+  const flash = useRef<THREE.PointLight>(null);
+  const core = useRef<THREE.Mesh>(null);
+  const bits = useRef<THREE.InstancedMesh>(null);
+  // Where each spark flies: out and up, at its own speed.
+  const sparks = useMemo(
+    () =>
+      Array.from({ length: 36 }, (_, i) => {
+        const a = i * 2.39996;
+        const up = 0.35 + ((i * 37) % 10) / 14;
+        const sp = 4.5 + ((i * 53) % 10) * 0.45;
+        return { dx: Math.cos(a) * sp, dz: Math.sin(a) * sp, dy: up * 6, s: 0.08 + ((i * 17) % 5) * 0.03 };
+      }),
+    [],
+  );
+  const m = useMemo(() => new THREE.Matrix4(), []);
+  // Where the spirit was when it burst (read once, when the blast begins).
+  const [at] = useState(() => live.current!.player.clone());
+  useFrame(() => {
+    const t = (performance.now() - born) / 1000 - BLAST_DIVE;
+    const on = t >= 0;
+    if (root.current) root.current.visible = on;
+    if (!on) return;
+    const k = Math.min(1, t / 1.1);
+    const ease = 1 - Math.pow(1 - k, 3);
+    if (ring.current) {
+      ring.current.scale.setScalar(0.3 + ease * 9);
+      (ring.current.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.9;
+    }
+    if (ring2.current) {
+      const k2 = Math.min(1, Math.max(0, (t - 0.15) / 1.3));
+      ring2.current.scale.setScalar(0.3 + (1 - Math.pow(1 - k2, 3)) * 6);
+      (ring2.current.material as THREE.MeshBasicMaterial).opacity = (1 - k2) * 0.7;
+    }
+    if (core.current) {
+      const kc = Math.min(1, t / 0.35);
+      core.current.scale.setScalar(0.4 + kc * 2.6);
+      (core.current.material as THREE.MeshBasicMaterial).opacity = (1 - kc) * 0.95;
+    }
+    if (flash.current) flash.current.intensity = Math.max(0, 60 * (1 - t / 0.6));
+    if (bits.current) {
+      sparks.forEach((p, i) => {
+        const x = p.dx * t;
+        const z = p.dz * t;
+        const y = 1 + p.dy * t - 6 * t * t;
+        const sc = p.s * Math.max(0, 1 - t / 1.8);
+        m.makeScale(sc, sc, sc).setPosition(x, Math.max(0.05, y), z);
+        bits.current!.setMatrixAt(i, m);
+      });
+      bits.current.instanceMatrix.needsUpdate = true;
+    }
+  });
+  return (
+    <group ref={root} position={[at.x, at.y, at.z]} visible={false}>
+      <pointLight ref={flash} position={[0, 1.2, 0]} color="#ffb347" intensity={0} distance={18} decay={2} />
+      <mesh ref={core} position={[0, 1, 0]}>
+        <sphereGeometry args={[1, 20, 16]} />
+        <meshBasicMaterial color="#fff1c9" transparent opacity={0} toneMapped={false} />
+      </mesh>
+      <mesh ref={ring} position={[0, 0.15, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.8, 1, 64]} />
+        <meshBasicMaterial color="#ff7a3c" transparent opacity={0} toneMapped={false} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh ref={ring2} position={[0, 1, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.85, 1, 64]} />
+        <meshBasicMaterial color="#f2b84b" transparent opacity={0} toneMapped={false} side={THREE.DoubleSide} />
+      </mesh>
+      <instancedMesh ref={bits} args={[undefined, undefined, sparks.length]}>
+        <icosahedronGeometry args={[1, 0]} />
+        <meshBasicMaterial color="#ffcf6b" toneMapped={false} />
+      </instancedMesh>
     </group>
   );
 }
@@ -49,7 +135,11 @@ function Wraith({ i, live }: { i: number; live: React.RefObject<Live> }) {
     if (!g.current || !p) return;
     const t = clock.elapsedTime;
     const a = t * (0.5 + i * 0.07) + i * 1.257;
-    const r = 3.4 + i * 0.55;
+    // Blasting you out: they close in on the spirit, then vanish in the burst.
+    const b = gloom.get().blasted;
+    const dive = b ? Math.min(1, (performance.now() - b) / 1000 / BLAST_DIVE) : 0;
+    g.current.visible = dive < 1;
+    const r = (3.4 + i * 0.55) * (1 - dive * 0.92);
     const x = p.x + Math.cos(a) * r;
     const z = p.z + Math.sin(a) * r;
     g.current.position.set(x, heightAt(x, z) + 1.3 + Math.sin(t * 1.7 + i) * 0.25, z);

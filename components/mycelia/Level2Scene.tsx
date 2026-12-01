@@ -176,6 +176,7 @@ export function Level2({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
                     s={s}
                     run={run}
                     onPick={(p) => dispatch({ type: "phrase", phrase: p })}
+                    onLeave={() => dispatch({ type: "leave" })}
                   />
                 )}
                 {s.phase === "travel" && (

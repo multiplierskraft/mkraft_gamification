@@ -8,13 +8,13 @@ import { CAST } from "./cast";
 import {
   Bar,
   ChoiceCard,
+  Dialogue,
   EffectTag,
   KeyTag,
   LevelTitle,
   Objective as ObjectiveCard,
   Roster as TeamRoster,
   SideCard,
-  Speaker,
   type RosterRow,
 } from "./hud";
 import { castRules, type CastId } from "./level1";
@@ -246,7 +246,6 @@ export function TalkPanel({
   useEffect(() => {
     if (!side) return;
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") return onLeave();
       const a = asksFor(s.seed, side)[Number(e.key) - 1];
       if (a) ask(a.id);
     };
@@ -259,10 +258,10 @@ export function TalkPanel({
   const f = sideFeeling(s, side);
 
   // Relaxed mode names what an ask will do, where the rules make it plain.
-  const tag = (ask: Ask, n: number) => {
-    if (!s.relaxed) return <KeyTag n={n} />;
+  const tag = (ask: Ask) => {
+    if (!s.relaxed) return undefined;
     if (ask !== "need") return <EffectTag good={false}>− Trust ({name})</EffectTag>;
-    if (s.revealed[side] >= 2) return <KeyTag n={n} />;
+    if (s.revealed[side] >= 2) return undefined;
     if (s.trust[side] < T.guardedBelow && !s.warmed[side]) return <EffectTag good>+ Trust ({name})</EffectTag>;
     return <EffectTag good>+ Understanding</EffectTag>;
   };
@@ -280,42 +279,43 @@ export function TalkPanel({
   const said = asked?.side === side ? ASKS.find((a) => a.id === asked.ask) : null;
 
   return (
-    <div className="pointer-events-auto w-full max-w-4xl space-y-3">
-      {said && (
-        <div className="ml-auto w-fit max-w-xl rounded-2xl rounded-br-sm border border-[#F2B84B]/40 bg-[rgba(40,30,8,0.85)] px-4 py-2 text-[0.9rem] backdrop-blur-md">
-          <span className="mr-1.5 text-[0.72rem] font-semibold uppercase tracking-wide text-[#F2B84B]">
-            You asked
-          </span>
-          “{said.label}”
-        </div>
-      )}
-      <Speaker who={side} text={`“${s.say[side] ?? SIDES[side].position}”`} mood={f.mood}>
-        <div className="mt-1 flex items-center justify-between gap-3 text-[0.8rem] text-white/55">
-          <span>
+    <Dialogue
+      who={side}
+      text={`“${s.say[side] ?? SIDES[side].position}”`}
+      mood={f.mood}
+      onClose={onLeave}
+      label={`Your question to ${name}`}
+      aside={
+        <div className="mt-1.5 space-y-1 text-[0.8rem] text-white/60">
+          <div>
             {SIDES[side].roots} · <span style={{ color: f.color }}>{f.word}</span>
-          </span>
-          <button type="button" onClick={onLeave} className="hover:text-white">
-            Step away{" "}
-            <kbd className="ml-1 rounded border border-white/25 px-1 text-[0.7rem]">Esc</kbd>
-          </button>
+          </div>
+          {said && (
+            <div className="text-white/55">
+              <span className="font-semibold uppercase tracking-wide text-[#F2B84B]/80">You asked:</span> “{said.label}”
+            </div>
+          )}
         </div>
-      </Speaker>
-      <p className="rounded-xl border border-white/10 bg-black/50 px-3.5 py-2 text-[0.85rem] text-white/85 backdrop-blur-md">
-        <b style={{ color: C.amber }}>Next:</b> {next}
-      </p>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {asksFor(s.seed, side).map((a, i) => (
-          <ChoiceCard
-            key={a.id}
-            title={`“${a.label}”`}
-            line={ASK_LINE[a.id]}
-            onClick={() => ask(a.id)}
-            tag={tag(a.id, i + 1)}
-            tone={s.relaxed && a.id !== "need" ? "bad" : "neutral"}
-          />
-        ))}
-      </div>
-    </div>
+      }
+      note={
+        <>
+          <b style={{ color: C.amber }}>Next:</b> {next}
+        </>
+      }
+    >
+      {asksFor(s.seed, side).map((a, i) => (
+        <ChoiceCard
+          row
+          key={a.id}
+          n={i + 1}
+          title={`“${a.label}”`}
+          line={ASK_LINE[a.id]}
+          onClick={() => ask(a.id)}
+          tag={tag(a.id)}
+          tone={s.relaxed && a.id !== "need" ? "bad" : "neutral"}
+        />
+      ))}
+    </Dialogue>
   );
 }
 

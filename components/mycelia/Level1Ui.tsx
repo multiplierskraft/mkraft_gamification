@@ -7,12 +7,11 @@ import { castOf } from "./cast";
 import {
   Bar,
   ChoiceCard,
+  Dialogue,
   EffectTag,
-  KeyTag,
   LevelTitle,
   Objective as ObjectiveCard,
   Roster as TeamRoster,
-  Speaker,
   type RosterRow,
 } from "./hud";
 import {
@@ -234,10 +233,13 @@ export function TalkPanel({
   s,
   onInterrupt,
   onReply,
+  onLeave,
 }: {
   s: Council;
   onInterrupt: (c: "wait" | "let") => void;
   onReply: (r: ReplyId) => void;
+  /** Step away without answering. */
+  onLeave: () => void;
 }) {
   const talk = s.talk;
   useEffect(() => {
@@ -258,53 +260,62 @@ export function TalkPanel({
   const who = castRules(talk.id);
   const by = talk.by ? castRules(talk.by) : null;
   // Relaxed mode shows what each answer does to trust; otherwise you find out.
-  const tag = (n: number, good: boolean) =>
-    s.relaxed ? (
-      <EffectTag good={good}>{good ? "+ Trust" : "− Trust"}</EffectTag>
-    ) : (
-      <KeyTag n={n} />
-    );
+  const tag = (good: boolean) =>
+    s.relaxed ? <EffectTag good={good}>{good ? "+ Trust" : "− Trust"}</EffectTag> : undefined;
+  const interrupted = talk.step === "interrupted" && by;
   return (
-    <div className="pointer-events-auto w-full space-y-3">
-      <Speaker who={talk.id} text={who.idea} mood={talk.step === "interrupted" ? "sad" : "calm"}>
-        {by && talk.step === "interrupted" && (
-          <p className="mt-1.5 flex items-center gap-2 text-[0.92rem]" style={{ color: "#ffb3a8" }}>
-            <Portrait id={by.id} size={24} />
-            <b>{by.name} cuts in:</b> “{by.interrupt}”
+    <Dialogue
+      who={talk.id}
+      text={`“${who.idea}”`}
+      mood={interrupted ? "sad" : "calm"}
+      onClose={onLeave}
+      label={interrupted ? `${by.name} cut in. What do you do?` : `Your answer to ${who.name}`}
+      aside={
+        interrupted ? (
+          <p className="mt-2 flex items-center gap-2 rounded-xl bg-[rgba(90,30,25,0.55)] px-3 py-1.5 text-[0.92rem]" style={{ color: "#ffc9c0" }}>
+            <Portrait id={by.id} size={26} />
+            <span>
+              <b>{by.name} cuts in:</b> “{by.interrupt}”
+            </span>
           </p>
-        )}
-      </Speaker>
-      {talk.step === "interrupted" && by ? (
-        <div className="grid gap-3 sm:grid-cols-2">
+        ) : null
+      }
+    >
+      {interrupted ? (
+        <>
           <ChoiceCard
-            title={`“Let ${who.name} finish.”`}
-            line={`Ask ${by.name} to wait, so the quiet voice is heard.`}
+            row
+            n={1}
+            title={`“Hold on, ${by.name}. Let ${who.name} finish.”`}
+            line="Make room, so the quiet voice is heard."
             onClick={() => onInterrupt("wait")}
-            tag={tag(1, true)}
+            tag={tag(true)}
           />
           <ChoiceCard
+            row
+            n={2}
             title={`Let ${by.name} speak`}
             line={`Move on to ${by.name}'s point.`}
             onClick={() => onInterrupt("let")}
-            tag={tag(2, false)}
+            tag={tag(false)}
             tone={s.relaxed ? "bad" : "neutral"}
           />
-        </div>
+        </>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-          {repliesFor(s.seed, talk.id).map((r, i) => (
-            <ChoiceCard
-              key={r.id}
-              title={`“${r.label}”`}
-              line={r.line}
-              onClick={() => onReply(r.id)}
-              tag={tag(i + 1, r.good)}
-              tone={s.relaxed && !r.good ? "bad" : "neutral"}
-            />
-          ))}
-        </div>
+        repliesFor(s.seed, talk.id).map((r, i) => (
+          <ChoiceCard
+            row
+            key={r.id}
+            n={i + 1}
+            title={`“${r.label}”`}
+            line={r.line}
+            onClick={() => onReply(r.id)}
+            tag={tag(r.good)}
+            tone={s.relaxed && !r.good ? "bad" : "neutral"}
+          />
+        ))
       )}
-    </div>
+    </Dialogue>
   );
 }
 

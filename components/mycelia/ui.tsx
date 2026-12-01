@@ -1,11 +1,14 @@
 import { Award, Ghost, X } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { cn } from "@/lib/utils";
 
 import { cue } from "./audio";
-import { GLOOM } from "./gloom";
+import { T } from "@/engine/grove/tuning";
+
+import { RestartLevelContext } from "./back";
+import { GLOOM, gloom } from "./gloom";
 import { castRules, type CastId } from "./level1";
 import { Portrait } from "./Portraits";
 import { pauseStore } from "./sync";
@@ -515,12 +518,9 @@ export function PauseOverlay() {
       e.stopImmediatePropagation();
       e.preventDefault();
     };
+    // (Key-ups go through, so a key held when the pause began doesn't stay stuck down.)
     window.addEventListener("keydown", hold, true);
-    window.addEventListener("keyup", hold, true);
-    return () => {
-      window.removeEventListener("keydown", hold, true);
-      window.removeEventListener("keyup", hold, true);
-    };
+    return () => window.removeEventListener("keydown", hold, true);
   }, [s.paused]);
   if (!s.paused) return null;
   const who =
@@ -548,6 +548,95 @@ export function PauseOverlay() {
         <p className="mt-1 text-[0.85rem] text-white/55">
           The clock has stopped. You&apos;ll carry on from here when they resume.
         </p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Blasted out by the Gloom. After the burst, the game holds: what happened, the poor choices
+ * that fed them (with what each one taught), and how to keep them off next time. The level
+ * starts again only when the player chooses to.
+ */
+export function BlastOverlay() {
+  const g = useSyncExternalStore(gloom.subscribe, gloom.get, gloom.get);
+  const restart = useContext(RestartLevelContext);
+  const restartRef = useRef(restart);
+  restartRef.current = restart;
+  const [show, setShow] = useState<number | null>(null);
+  useEffect(() => {
+    if (!g.blasted) return setShow(null);
+    cue("hurt");
+    let ready = false;
+    // Let the burst play first.
+    const id = setTimeout(() => {
+      ready = true;
+      setShow(g.blasted);
+    }, 1700);
+    // Everything waits; once the explanation is up, Enter starts the level again.
+    const hold = (e: KeyboardEvent) => {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      if (ready && e.key === "Enter" && !e.repeat) restartRef.current?.();
+    };
+    window.addEventListener("keydown", hold, true);
+    return () => {
+      clearTimeout(id);
+      window.removeEventListener("keydown", hold, true);
+    };
+  }, [g.blasted]);
+  if (!g.blasted || show !== g.blasted) return null;
+  const creature = GLOOM[g.level]?.creature ?? "The Gloom";
+  return (
+    <div
+      className="absolute inset-0 z-[65] grid place-items-center overflow-y-auto bg-black/60 p-4 backdrop-blur-[2px]"
+      role="alertdialog"
+      aria-modal="true"
+      aria-label="Blasted out"
+    >
+      <div
+        className={cn(panel, "animate-rise-in my-4 w-full max-w-lg border-[#E86A5A]/50 p-6 sm:p-7")}
+        style={{ color: C.ivory, background: "rgba(40,12,10,0.96)" }}
+      >
+        <div className="text-[0.75rem] font-semibold uppercase tracking-[0.2em] text-[#F4A497]">
+          The Gloom won this round
+        </div>
+        <h2 className="mt-1 text-3xl" style={serif}>
+          Blasted out!
+        </h2>
+        <p className="mt-2 text-[0.95rem] leading-snug text-white/85">
+          {creature} gathered around you, one for every poor choice that wasn&apos;t made up for. With{" "}
+          {T.blastAt} already circling, one more was too many: they closed in and blew you out of the
+          level.
+        </p>
+        {g.fed.length > 0 && (
+          <div className="mt-4">
+            <div className="text-[0.8rem] font-semibold text-white/70">What fed them</div>
+            <ol className="mt-1.5 space-y-1.5">
+              {g.fed.map((line, i) => (
+                <li key={i} className="flex gap-2 rounded-lg bg-black/30 px-3 py-2 text-[0.85rem] leading-snug text-white/85">
+                  <span className="font-semibold text-[#F4A497]">{i + 1}.</span>
+                  <span>{line}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+        <div className="mt-4 rounded-lg border border-[#7fd1a3]/30 bg-[#7fd1a3]/10 px-3 py-2 text-[0.85rem] leading-snug text-white/85">
+          <b className="text-[#bfeec4]">Next time:</b> every good choice drives one of them away. When the
+          warning says the Gloom is at its limit, make your next choice a good one.
+        </div>
+        <div className="mt-5 flex justify-end">
+          <button
+            type="button"
+            autoFocus
+            onClick={() => restart?.()}
+            className="rounded-full px-6 py-2.5 text-[0.95rem] font-semibold text-[#0B2B2B]"
+            style={{ ...serif, background: `linear-gradient(180deg, #ffd98a, ${C.amber})` }}
+          >
+            Try the level again <kbd className="ml-1 rounded border border-[#0B2B2B]/30 px-1 text-[0.7rem]">Enter</kbd>
+          </button>
+        </div>
       </div>
     </div>
   );

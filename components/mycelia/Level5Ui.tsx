@@ -4,8 +4,8 @@ import { useEffect, useMemo, type ReactNode } from "react";
 import {
   Bar,
   ChoiceCard,
+  Dialogue,
   EffectTag,
-  KeyTag,
   LevelTitle,
   Objective as ObjectiveCard,
   Roster as TeamRoster,
@@ -204,7 +204,6 @@ export function TaskPanel({
   );
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") return onClose();
       const i = Number(e.key) - 1;
       if (i >= 0 && i < order.length) onPick(order[i]);
     };
@@ -212,32 +211,26 @@ export function TaskPanel({
     return () => window.removeEventListener("keydown", key);
   }, [order, onPick, onClose]);
   return (
-    <div className="pointer-events-auto w-full max-w-4xl space-y-3">
-      <Speaker
-        who={task.at}
-        name={`${castRules(task.at).name} · ${task.title}`}
-        text={task.prompt}
-        mood="calm"
-      >
-        <button
-          type="button"
-          onClick={onClose}
-          className="mt-1.5 text-[0.8rem] text-white/60 hover:text-white"
-        >
-          Not yet <kbd className="ml-1 rounded border border-white/25 px-1 text-[0.7rem]">Esc</kbd>
-        </button>
-      </Speaker>
-      <div className="grid gap-3 sm:grid-cols-3">
-        {order.map((i, n) => (
-          <ChoiceCard
-            key={i}
-            title={choices[i].label}
-            onClick={() => onPick(i)}
-            tag={s.relaxed ? EFFECT_TAG[choices[i].quality] : <KeyTag n={n + 1} />}
-            tone={s.relaxed && choices[i].quality === "bad" ? "bad" : "neutral"}
-          />
-        ))}
-      </div>
-    </div>
+    <Dialogue
+      who={task.at}
+      name={`${castRules(task.at).name} · ${task.title}`}
+      text={task.prompt}
+      mood="calm"
+      label="What do you do?"
+      onClose={onClose}
+      closeLabel="Not yet"
+    >
+      {order.map((i, n) => (
+        <ChoiceCard
+          row
+          key={i}
+          n={n + 1}
+          title={choices[i].label}
+          onClick={() => onPick(i)}
+          tag={s.relaxed ? EFFECT_TAG[choices[i].quality] : undefined}
+          tone={s.relaxed && choices[i].quality === "bad" ? "bad" : "neutral"}
+        />
+      ))}
+    </Dialogue>
   );
 }

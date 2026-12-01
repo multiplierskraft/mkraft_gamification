@@ -210,6 +210,7 @@ export function Level1({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
                   s={s}
                   onInterrupt={(choice) => dispatch({ type: "interrupt", choice })}
                   onReply={(reply) => dispatch({ type: "reply", reply })}
+                  onLeave={() => dispatch({ type: "leave" })}
                 />
               </div>
             </>

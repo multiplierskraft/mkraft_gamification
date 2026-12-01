@@ -40,6 +40,7 @@ export const TUNING_SPEC: TuningSpec[] = [
   n("Run", "levelHeal", 16, "Most health one level can give back", 0, 40),
   n("Run", "disasterAt", 2, "Poor choices in a row before a disaster", 1, 10),
   n("Run", "disasterCost", 4, "Health lost per disaster (and again if one is still active)", 0, 30),
+  n("Run", "blastAt", 3, "Creatures circling you after which one more poor choice blasts you out and restarts the level (0 = never)", 0, 10),
   n("Run", "startTrust", 0.4, "Each mushroom's trust at the start (0–1)", 0, 1, { int: false }),
   n("Run", "startEnergy", 80, "Elder's energy at the start", 0, 100),
   n("Run", "bloomAt", 80, "Health needed for the Bloom ending (Level 5 must be won too)", 0, 100),
@@ -132,6 +133,7 @@ export type Tuning = {
   levelHeal: number;
   disasterAt: number;
   disasterCost: number;
+  blastAt: number;
   startTrust: number;
   startEnergy: number;
   bloomAt: number;

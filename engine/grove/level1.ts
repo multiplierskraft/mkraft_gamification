@@ -182,6 +182,8 @@ export type Action =
   /** A facilitator gave extra time. */
   | { type: "extend"; ms: number }
   | { type: "invite"; id: CastId }
+  /** Step away before answering: no answer given, the mushroom waits for you to come back. */
+  | { type: "leave" }
   | { type: "interrupt"; choice: "wait" | "let" }
   | { type: "reply"; reply: ReplyId }
   | { type: "restart" };
@@ -254,6 +256,17 @@ export function council(s: Council, a: Action): Council {
 
     case "extend":
       return s.phase === "play" && a.ms > 0 ? { ...s, extraMs: s.extraMs + a.ms } : s;
+
+    case "leave": {
+      const talk = s.talk;
+      if (!talk) return s;
+      return {
+        ...s,
+        talk: null,
+        members: setMember(s, talk.id, { status: "dim" }),
+        say: {},
+      };
+    }
 
     case "invite": {
       if (s.phase !== "play" || s.talk) return s;

@@ -109,6 +109,8 @@ export type RelayAction =
   | { type: "begin" }
   | { type: "heard" }
   | { type: "phrase"; phrase: Phrase }
+  /** Step back before choosing your words: you can come back to this mushroom. */
+  | { type: "leave" }
   | { type: "arrived" }
   | { type: "check"; check: "confirm" | "correct" }
   | { type: "delivered" };
@@ -154,6 +156,8 @@ export function relay(s: Relay, a: RelayAction, run: Run): Relay {
         feed: fb(p.coach, a.phrase === "plain" ? "good" : "bad", pts),
       };
     }
+    case "leave":
+      return s.phase === "phrase" ? { ...s, phase: "find" } : s;
     case "arrived":
       return s.phase === "travel" ? { ...s, phase: "echo" } : s;
     case "check": {

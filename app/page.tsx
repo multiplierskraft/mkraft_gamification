@@ -8,6 +8,11 @@ const GAMES = [
     name: "Tree of Life: The Trust Grove",
     text: "Lead a grove of mushrooms to wake the Heartwood. Five levels of leadership practice.",
   },
+  {
+    href: "/summit",
+    name: "The Summit Window",
+    text: "Lead five climbers up Mt. Kaelen in five days, before the weather turns. A decision-card simulation where every call echoes.",
+  },
 ];
 
 export default function Home() {

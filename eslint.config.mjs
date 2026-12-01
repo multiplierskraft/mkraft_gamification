@@ -5,16 +5,17 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
-  // The Grove came across from the Vite app as is. Its three.js code mutates refs and scene
-  // objects during render frames (normal for @react-three/fiber), which the React Compiler
-  // rules flag. Warn rather than fail until each file is refactored.
+  // The Grove and the Summit Window came across from the Vite app as is. Their three.js code
+  // mutates refs and scene objects during render frames (normal for @react-three/fiber), which
+  // the React Compiler rules flag. Warn rather than fail until each file is refactored.
   {
-    files: ["components/mycelia/**"],
+    files: ["components/mycelia/**", "components/summit/**"],
     rules: {
       "react-hooks/immutability": "warn",
       "react-hooks/refs": "warn",
       "react-hooks/purity": "warn",
       "react-hooks/set-state-in-effect": "warn",
+      "react-hooks/static-components": "warn",
       "react/no-unescaped-entities": "off",
     },
   },

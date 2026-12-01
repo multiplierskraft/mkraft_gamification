@@ -1,5 +1,5 @@
-import { ArrowRight, Check, Leaf, MessageCircle, Target } from "lucide-react";
-import type { ReactNode } from "react";
+import { ArrowRight, Check, Leaf, MessageCircle, Target, X } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -231,6 +231,7 @@ export function Speaker({
   name,
   mood,
   children,
+  closable,
 }: {
   who: CastId | "elder";
   text: ReactNode;
@@ -239,21 +240,36 @@ export function Speaker({
   mood?: Mood;
   /** Anything under the line: a second voice, tags. */
   children?: ReactNode;
+  /** A guidance line you can close: it comes back when what it says changes. */
+  closable?: boolean;
 }) {
   const color = who === "elder" ? "#bfeec4" : castOf(who).look.glow;
+  const [closed, setClosed] = useState<string | null>(null);
+  const said = typeof text === "string" ? text : null;
+  if (closable && said !== null && closed === said) return null;
   return (
     <div
       className="animate-rise-in pointer-events-auto flex w-full max-w-4xl items-center gap-4 rounded-[2rem] border border-white/15 px-4 py-3 backdrop-blur-md"
       style={{ background: "rgba(10,32,29,0.9)", color: C.ivory }}
     >
       <Portrait id={who} size={76} mood={mood} />
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <div className="text-xl" style={{ ...serif, color }}>
           {name ?? (who === "elder" ? "The Elder" : castRules(who).name)}
         </div>
         <div className="text-[1.02rem] leading-snug text-white/90">{text}</div>
         {children}
       </div>
+      {closable && said !== null && (
+        <button
+          type="button"
+          onClick={() => setClosed(said)}
+          aria-label="Close"
+          className="grid h-8 w-8 shrink-0 place-items-center self-start rounded-full text-white/60 hover:bg-white/10 hover:text-white"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      )}
     </div>
   );
 }
@@ -280,6 +296,7 @@ export function ChoiceCard({
   return (
     <button
       type="button"
+      data-choice
       onClick={() => {
         cue("choose");
         onClick();
@@ -287,6 +304,8 @@ export function ChoiceCard({
       disabled={disabled}
       className={cn(
         "group pointer-events-auto flex flex-col rounded-2xl border-2 p-3.5 text-left backdrop-blur-md transition-all hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0",
+        // The one the arrow keys are on: Enter picks it.
+        "data-[active=true]:-translate-y-0.5 data-[active=true]:border-[#F2B84B] data-[active=true]:shadow-[0_0_0_3px_rgba(242,184,75,0.35),0_0_24px_rgba(242,184,75,0.3)]",
         tone === "bad"
           ? "border-[#E86A5A]/60 bg-[rgba(70,22,18,0.85)] hover:border-[#E86A5A]"
           : picked
@@ -347,4 +366,78 @@ export function Segments({ done, total }: { done: number; total: number }) {
       ))}
     </div>
   );
+}
+
+/**
+ * Keys for the answers on screen, in every level: when answer cards appear the first is
+ * highlighted; the arrow keys move along them and Enter picks the highlighted one. Moving the
+ * mouse over a card highlights it too. Works on any `ChoiceCard` (they carry `data-choice`),
+ * in the order they appear. While a Yes/No dialog is open, it leaves the keys to the dialog.
+ */
+export function ChoiceKeys() {
+  useEffect(() => {
+    let active = 0;
+    let sig = "";
+    const cards = () =>
+      [...document.querySelectorAll<HTMLButtonElement>("button[data-choice]")].filter(
+        (b) => !b.disabled && b.offsetParent !== null,
+      );
+    const paint = (list: HTMLButtonElement[]) =>
+      list.forEach((b, i) => (b.dataset.active = String(i === active)));
+    // New answers on screen: start again from the first.
+    const sync = () => {
+      const list = cards();
+      const next = list.map((b) => b.textContent ?? "").join("|");
+      if (next !== sig) {
+        sig = next;
+        active = 0;
+      }
+      if (active >= list.length) active = 0;
+      paint(list);
+    };
+    const obs = new MutationObserver(sync);
+    // Cards come and go with their panels (not styles: labels move every frame).
+    obs.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["disabled"] });
+    sync();
+    const over = (e: PointerEvent) => {
+      const b = (e.target as HTMLElement | null)?.closest?.("button[data-choice]");
+      if (!b) return;
+      const list = cards();
+      const i = list.indexOf(b as HTMLButtonElement);
+      if (i >= 0 && i !== active) {
+        active = i;
+        paint(list);
+      }
+    };
+    const key = (e: KeyboardEvent) => {
+      if (document.querySelector("[role=alertdialog]")) return;
+      const t = e.target as HTMLElement | null;
+      if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+      const list = cards();
+      if (!list.length) return;
+      const step =
+        e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+      if (step) {
+        active = (active + step + list.length) % list.length;
+        paint(list);
+        // (No scrollIntoView: it would scroll the world's clipped container and hide the 3D view.)
+        cue("click");
+      } else if (e.key === "Enter") {
+        // A panel can say what Enter does once it's ready (e.g. "Test" with three causes picked).
+        const main = document.querySelector<HTMLButtonElement>("button[data-enter-default]:not(:disabled)");
+        (main ?? list[Math.min(active, list.length - 1)]).click();
+      } else return;
+      // These keys belong to the answers now: not to walking, and not to the page.
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    window.addEventListener("keydown", key, true);
+    window.addEventListener("pointerover", over);
+    return () => {
+      obs.disconnect();
+      window.removeEventListener("keydown", key, true);
+      window.removeEventListener("pointerover", over);
+    };
+  }, []);
+  return null;
 }

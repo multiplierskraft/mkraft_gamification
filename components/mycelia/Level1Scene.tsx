@@ -41,6 +41,8 @@ export function Level1({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
     run,
     // The council clock. It only runs while the council is on.
     tick: (dt) => ({ type: "tick" as const, dt }),
+    // A facilitator's extra time adds to the council clock.
+    extend: (ms) => ({ type: "extend" as const, ms }),
   });
   const { playing, hint, setHint, stateRef: state } = life;
   const [burst, setBurst] = useState<{ from: string; key: number } | null>(null);
@@ -94,12 +96,14 @@ export function Level1({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
       glow: found.has(id) ? GLOW[st] : 0.02,
       turned: st === "silenced",
       tone: st === "glowing" ? "good" : st === "silenced" ? "bad" : null,
+      done: st === "glowing",
       // What the one you're talking to says is in the panel below; over its head, just "…".
       waiting: t?.id === id || (!t && st === "dim"),
       bubble:
         t?.by === id && t.step === "interrupted"
           ? { text: castRules(id).interrupt!, tone: "cut" }
-          : t?.id !== id && said && said.until > s.t
+          : // What it last said stays up until the next conversation (or you walk away).
+            t?.id !== id && said
             ? { text: said.text, tone: "speak" }
             : null,
     };
@@ -188,7 +192,7 @@ export function Level1({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
                     hint ??
                     (unfound.length
                       ? "Look for drifting spores and rustling grass: something is hiding there. Walk close to find it."
-                      : "Walk with WASD or the arrow keys, or click the ground. Stand next to a dim mushroom, then press and hold it.")
+                      : "Walk with WASD or the arrow keys, or click the ground. Stand next to a dim mushroom until its name lights up, then hold Space.")
                   }
                 />
               </div>

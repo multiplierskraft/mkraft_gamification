@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { BrandLogo } from "@/components/Brand";
+
 const GAMES = [
   {
     href: "/grove",
@@ -11,8 +13,9 @@ const GAMES = [
 export default function Home() {
   return (
     <main className="mx-auto flex min-h-[100dvh] max-w-3xl flex-col justify-center gap-8 p-8">
+      <BrandLogo className="h-auto w-56" priority />
       <h1 className="text-3xl" style={{ fontFamily: "var(--font-fraunces), Georgia, serif" }}>
-        mKraft Gamification
+        Leadership games
       </h1>
       <ul className="grid gap-4">
         {GAMES.map((g) => (

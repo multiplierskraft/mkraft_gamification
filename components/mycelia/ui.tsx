@@ -1,5 +1,5 @@
-import { Award, Ghost } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { Award, Ghost, X } from "lucide-react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { cn } from "@/lib/utils";
@@ -8,6 +8,8 @@ import { cue } from "./audio";
 import { GLOOM } from "./gloom";
 import { castRules, type CastId } from "./level1";
 import { Portrait } from "./Portraits";
+import { pauseStore } from "./sync";
+import { useStickyMessage } from "./whereabouts";
 import { C } from "./palette";
 
 /** Shared pieces every Mycelia level's screens are built from. */
@@ -113,21 +115,32 @@ export type ToastItem = {
   points?: number;
 };
 
-/** What just happened and why: a coaching line, with the points it earned or cost. */
+/** A small × that closes a message. */
+export const CloseX = ({ onClick, label = "Close" }: { onClick: () => void; label?: string }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-label={label}
+    className="pointer-events-auto -mr-1 grid h-6 w-6 shrink-0 place-items-center rounded-full text-white/60 hover:bg-white/10 hover:text-white"
+  >
+    <X className="h-3.5 w-3.5" />
+  </button>
+);
+
+/**
+ * What just happened and why: a coaching line, with the points it earned or cost. Stays until
+ * closed, replaced, or you walk away from where it appeared.
+ */
 export function Toast({ item }: { item: ToastItem | null }) {
-  const [shown, setShown] = useState(item);
+  const [shown, close] = useStickyMessage(item);
   useEffect(() => {
-    if (!item) return;
-    setShown(item);
-    if (item.tone !== "neutral") cue(item.tone);
-    const id = setTimeout(() => setShown(null), 5500);
-    return () => clearTimeout(id);
+    if (item && item.tone !== "neutral") cue(item.tone);
   }, [item]);
   if (!shown) return null;
   return (
     <div
       key={shown.key}
-      className="animate-rise-in pointer-events-none flex max-w-xl items-center gap-3 rounded-full border px-4 py-2 text-sm backdrop-blur-md"
+      className="animate-rise-in pointer-events-auto flex max-w-xl items-center gap-3 rounded-full border px-4 py-2 text-sm backdrop-blur-md"
       style={{
         color: C.ivory,
         borderColor:
@@ -154,18 +167,23 @@ export function Toast({ item }: { item: ToastItem | null }) {
         </span>
       ) : null}
       <span>{shown.text}</span>
+      <CloseX onClick={close} />
     </div>
   );
 }
 
+/** A hint or a warning: stays until closed, a new one replaces it, or you walk away. */
 export function HintPill({ text }: { text: string }) {
+  const [shown, close] = useStickyMessage(text ? { key: text, text } : null);
+  if (!shown) return null;
   return (
     <p
-      key={text}
-      className="animate-fade-in max-w-xl rounded-full border border-white/10 bg-black/45 px-5 py-2 text-center text-sm backdrop-blur-md"
+      key={shown.key}
+      className="animate-fade-in pointer-events-auto flex max-w-xl items-center gap-2 rounded-full border border-white/10 bg-black/45 py-2 pl-5 pr-3 text-center text-sm backdrop-blur-md"
       style={{ color: C.ivory }}
     >
-      {text}
+      <span className="flex-1">{shown.text}</span>
+      <CloseX onClick={close} />
     </p>
   );
 }
@@ -481,5 +499,56 @@ export function ConfirmDialog({
       </div>
     </div>,
     document.body,
+  );
+}
+
+/**
+ * Over everything while a facilitator has paused play: the level clock has stopped, and keys
+ * and clicks are held until they resume.
+ */
+export function PauseOverlay() {
+  const s = useSyncExternalStore(pauseStore.subscribe, pauseStore.get, pauseStore.get);
+  useEffect(() => {
+    if (!s.paused) return;
+    // Keys too: the levels listen on the window, so stop them first, in the capture phase.
+    const hold = (e: KeyboardEvent) => {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", hold, true);
+    window.addEventListener("keyup", hold, true);
+    return () => {
+      window.removeEventListener("keydown", hold, true);
+      window.removeEventListener("keyup", hold, true);
+    };
+  }, [s.paused]);
+  if (!s.paused) return null;
+  const who =
+    s.by === "you"
+      ? "Your facilitator has paused your game."
+      : s.by === "org"
+        ? "Your facilitator has paused the game for your group."
+        : "Your facilitator has paused the game for everyone.";
+  return (
+    <div
+      className="absolute inset-0 z-[70] grid place-items-center bg-black/65 p-4 backdrop-blur-sm"
+      role="alertdialog"
+      aria-live="assertive"
+      aria-label="Paused"
+    >
+      <div className={cn(panel, "animate-rise-in max-w-md p-7 text-center")} style={{ color: C.ivory }}>
+        <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center gap-1.5 rounded-full border border-[#F2B84B]/50">
+          <span className="h-5 w-1.5 rounded bg-[#F2B84B]" />
+          <span className="h-5 w-1.5 rounded bg-[#F2B84B]" />
+        </div>
+        <h2 className="text-3xl" style={serif}>
+          Paused
+        </h2>
+        <p className="mt-2 text-[0.95rem] text-white/80">{who}</p>
+        <p className="mt-1 text-[0.85rem] text-white/55">
+          The clock has stopped. You&apos;ll carry on from here when they resume.
+        </p>
+      </div>
+    </div>
   );
 }

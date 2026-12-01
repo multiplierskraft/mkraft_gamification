@@ -113,3 +113,21 @@ export function clearPendingOrg() {
     /* ignore */
   }
 }
+
+/**
+ * Start over, completely: this browser forgets the player (name, organisation, id, saved run,
+ * level history and break bonus) and becomes a new player on the server. For shared laptops in
+ * a workshop, so the next person's play isn't counted as the last one's. Sound settings and the
+ * cached game words stay.
+ */
+export function forgetPlayer() {
+  const keys = [KEY, DEVICE_KEY, ORG_KEY, ORG_PENDING, "mycelia.run.v1", "aarohan.mycelia.v1", "aarohan.sprint.v1"];
+  try {
+    for (const k of keys) localStorage.removeItem(k);
+    sessionStorage.removeItem("aarohan.sprint.ran");
+    sessionStorage.removeItem("aarohan.sprint.growthClaimed");
+  } catch {
+    /* storage unavailable */
+  }
+  document.cookie = `${COOKIE}=; path=/; max-age=0; samesite=lax`;
+}

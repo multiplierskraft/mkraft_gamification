@@ -14,6 +14,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useContext, type ReactNode } from "react";
 
+import { BrandMark } from "@/components/Brand";
 import { cn } from "@/lib/utils";
 
 import { cue, forest, useAudioSettings } from "./audio";
@@ -49,6 +50,8 @@ const trusted = (run: Run | null | undefined) =>
 export function Logo() {
   return (
     <div className="flex items-center gap-2 leading-none">
+      <BrandMark className="h-8 w-8" />
+      <span className="h-7 w-px bg-white/15" aria-hidden />
       <svg viewBox="0 0 24 24" className="h-7 w-7" aria-hidden>
         <path d="M12 22 V11" stroke={C.moss} strokeWidth="2" strokeLinecap="round" />
         <path d="M12 12 C5 12 4 6 5 3 C9 3 12 6 12 12Z" fill="#7cc46a" />
@@ -68,6 +71,9 @@ export function Logo() {
     </div>
   );
 }
+
+/** Where the logo is hidden (narrow screens): the brand mark alone. */
+export const SmallBrand = () => <BrandMark className="h-7 w-7 shrink-0 xl:hidden" />;
 
 /** Across the top of every grove screen: the game, its sections, and you. */
 export function TopNav({
@@ -109,6 +115,7 @@ export function TopNav({
       <Link href="/" aria-label="Home" className="hidden shrink-0 xl:block">
         <Logo />
       </Link>
+      <SmallBrand />
       <nav className="ml-2 hidden h-full items-stretch lg:flex" aria-label="Game sections">
         {TABS.map(([t, label]) => {
           const on = tab === t;

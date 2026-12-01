@@ -25,7 +25,14 @@ const isSide = (id: CastId): id is Side => id === "chanterelle" || id === "brack
 export function Level3({ run, onComplete }: { run: Run; onComplete: (o: LevelOutcome) => void }) {
   const [s, dispatch] = useRecordedReducer(knot, run, newKnot);
   const [proposing, setProposing] = useState(false);
-  const life = useLevel({ state: s, dispatch, run, tick: (dt) => ({ type: "tick" as const, dt }) });
+  const life = useLevel({
+    state: s,
+    dispatch,
+    run,
+    tick: (dt) => ({ type: "tick" as const, dt }),
+    // A facilitator's extra time pushes the rot back.
+    extend: (ms) => ({ type: "extend" as const, ms }),
+  });
   const { playing, hint, setHint, stateRef: state } = life;
 
   const full = s.accord === "spring";
@@ -45,6 +52,8 @@ export function Level3({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
         side && said && s.phase === "play" && s.talking !== side
           ? { text: said, tone: said === SIDES[side].hurt ? "cut" : "speak" }
           : null,
+      // Spoken with: it has shared a need (or you've asked it once).
+      done: !!side && (s.revealed[side] > 0 || s.warmed[side]),
     };
     return v;
   });
@@ -120,7 +129,7 @@ export function Level3({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
                       hint ??
                       (canAccord(s)
                         ? "Both sides have shared a need. Ask more, or propose an accord."
-                        : "Walk up to the pool. Chanterelle holds the east bank, Bracket the west. Press and hold one to talk.")
+                        : "Walk up to the pool. Chanterelle holds the east bank, Bracket the west. Walk up to one and hold Space to talk.")
                     }
                   />
                 )}

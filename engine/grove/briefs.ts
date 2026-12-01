@@ -28,7 +28,7 @@ export const BRIEFS: Record<number, Brief> = {
         "Search",
         "Walk around the edge of the glade. Look behind logs, rocks and the tree.",
       ],
-      ["Invite", "Stand next to a mushroom. Press and hold it."],
+      ["Invite", "Walk up to a mushroom until its name lights up, then hold Space (or press and hold it)."],
       ["Reply", "Choose how you answer what it says. Keys 1–5 work too."],
       [
         "Repair",
@@ -45,7 +45,7 @@ export const BRIEFS: Record<number, Brief> = {
     ],
     goal: "Get the warning to the Heartwood meaning exactly what Morel said.",
     how: [
-      ["Listen", "Walk to Morel and press and hold to hear the warning."],
+      ["Listen", "Walk to Morel and hold Space to hear the warning."],
       [
         "Carry it",
         "Walk through the valley to each mushroom in turn. The map shows the next one.",
@@ -70,7 +70,7 @@ export const BRIEFS: Record<number, Brief> = {
     ],
     goal: "Find out what each side really needs, then propose an accord that works for both.",
     how: [
-      ["Talk", "Walk to Chanterelle or Bracket and press and hold."],
+      ["Talk", "Walk to Chanterelle or Bracket and hold Space."],
       [
         "Ask about needs",
         "Their demand is not their need. Ask what they need, and why.",
@@ -121,7 +121,7 @@ export const BRIEFS: Record<number, Brief> = {
     how: [
       [
         "Four tasks",
-        "Each waits at a mushroom. Walk there and press and hold.",
+        "Each waits at a mushroom. Walk there and hold Space.",
       ],
       [
         "The dark",

@@ -17,7 +17,7 @@ const WAKE_MS = 5200;
 const CONTROLS: ControlRow[] = [
   [["W", "A", "S", "D"], "Move"],
   [["Click"], "Walk there"],
-  [["Hold"], "Take on a task"],
+  [["Space"], "Hold: take on a task"],
   [["1", "2", "3"], "Make the call"],
   [["Q", "E"], "Turn camera"],
 ];
@@ -30,6 +30,8 @@ export function Level5({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
     dispatch,
     run,
     tick: (dt) => ({ type: "tick" as const, dt }),
+    // A facilitator's extra time pushes the Long Dark back.
+    extend: (ms) => ({ type: "extend" as const, ms }),
     wakeMs: WAKE_MS,
   });
   const { playing, hint, setHint, stateRef: state } = life;
@@ -46,8 +48,10 @@ export function Level5({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
       waiting: !!task && s.open === task.id,
       bubble:
         task && !s.done[task.id] && s.phase === "play" && s.open !== task.id
-          ? { text: `${task.title} — hold me`, tone: "speak" }
+          ? { text: `${task.title} — hold Space next to me`, tone: "speak" }
           : null,
+      // Spoken with: its task is done.
+      done: !!task && !!s.done[task.id],
     };
     return v;
   });

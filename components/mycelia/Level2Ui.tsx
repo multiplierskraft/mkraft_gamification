@@ -170,16 +170,16 @@ export function elderLine(s: Relay, run: Run): string {
   if (s.phase === "arrive")
     return "Chanterelle passes it on to the Heartwood… Let's hope it lands.";
   if (!s.heard)
-    return "Morel saw where the rot began. Walk to Morel (the purple cap), then press and hold to hear the warning.";
+    return "Morel saw where the rot began. Walk to Morel (the purple cap), then hold Space to hear the warning.";
   const id = s.chain[s.hop];
   const name = castRules(id).name;
   if (s.distortion > 0)
     return `The message is getting fuzzy. Let's take it to ${name}, and listen closely to what comes back.`;
   if (s.hop === 0)
-    return `You have the warning. ${name} is next — the map shows where. Press and hold to pass it on.`;
+    return `You have the warning. ${name} is next — the map shows where. Hold Space next to it to pass it on.`;
   if (run.relaxed && run.trust[id] < T.mishearBelow)
     return `${name} doesn't trust you much yet. It may guess rather than ask — check what it says back.`;
-  return `${name} is waiting for the message. Walk over, press and hold, and say it plainly.`;
+  return `${name} is waiting for the message. Walk over, hold Space, and say it plainly.`;
 }
 
 /** Bottom, at a mushroom: how you say the warning. Keys 1–3 pick one. */

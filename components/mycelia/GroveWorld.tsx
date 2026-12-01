@@ -2,7 +2,10 @@ import { Sparkles, Stars } from "@react-three/drei";
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Check } from "lucide-react";
 import * as THREE from "three";
+
+import { cn } from "@/lib/utils";
 
 import { EDGES, NODES, curveFor, nodeById } from "./graph";
 import { REGIONS, heightAt, regionAt, walk, type Obstacle } from "./map";
@@ -23,6 +26,9 @@ import { C } from "./palette";
 import { healthOf, type Run } from "./run";
 import { T } from "@/engine/grove/tuning";
 import { GloomLayer, GloomToast } from "./GloomWorld";
+import { ChoiceKeys } from "./hud";
+import { PauseOverlay } from "./ui";
+import { registerPlayer } from "./whereabouts";
 
 /** The night air: fog, and the sky where it meets the trees. */
 const MIST = "#123d39";
@@ -110,6 +116,8 @@ export type CastView = {
   hidden?: boolean;
   /** Has something to say: a "…" over its head. */
   waiting?: boolean;
+  /** Already spoken with in this level: its name tag shows a tick. */
+  done?: boolean;
 };
 
 /**
@@ -243,6 +251,36 @@ export function GroveWorld({
     };
   }, []);
   const labels = useRef<Partial<Record<CastId, HTMLDivElement | null>>>({});
+  // Messages that stay "until you walk away" read where you are from here.
+  useEffect(() => {
+    registerPlayer(() => ({ x: live.current.player.x, z: live.current.player.z }));
+    return () => registerPlayer(null);
+  }, []);
+  // The mushroom you're standing next to is the one you'd talk to: its tag lights up and
+  // holding Space starts the conversation.
+  const [nearby, setNearby] = useState<CastId | null>(null);
+  const castRef = useRef(cast);
+  castRef.current = cast;
+  useEffect(() => {
+    const id = setInterval(() => {
+      const l = live.current;
+      let best: CastId | null = null;
+      let bestD = NEAR;
+      if (props.current.active && !props.current.moveBlock && !l.focus)
+        for (const c of CAST) {
+          if (castRef.current[c.id]?.hidden) continue;
+          const d = l.player.distanceTo(l.spots[c.id]);
+          if (d <= bestD) {
+            best = c.id;
+            bestD = d;
+          }
+        }
+      setNearby((n) => (n === best ? n : best));
+    }, 150);
+    return () => clearInterval(id);
+  }, []);
+  const nearbyRef = useRef(nearby);
+  nearbyRef.current = nearby;
   live.current.heart = heart;
   live.current.ending = ending;
   live.current.darkness = darkness;
@@ -280,6 +318,17 @@ export function GroveWorld({
       e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
     const down = (e: KeyboardEvent) => {
       if (typing(e)) return;
+      // Space: hold it next to a mushroom to start talking (like pressing and holding on it).
+      if (e.code === "Space") {
+        e.preventDefault();
+        if (e.repeat || live.current.hold) return;
+        const id = nearbyRef.current;
+        const c = id ? CAST.find((x) => x.id === id) : null;
+        if (c) startHoldRef.current(c);
+        else if (props.current.active && !props.current.moveBlock)
+          props.current.onHint("Walk up to a mushroom first. When its name lights up, hold Space to talk.");
+        return;
+      }
       const k = e.key.toLowerCase();
       if (k === "q") input.current.turn = 1;
       if (k === "e") input.current.turn = -1;
@@ -292,6 +341,11 @@ export function GroveWorld({
       input.current.target = null;
     };
     const up = (e: KeyboardEvent) => {
+      if (e.code === "Space") {
+        e.preventDefault();
+        releaseHoldRef.current();
+        return;
+      }
       const k = e.key.toLowerCase();
       input.current.keys.delete(k);
       if (k === "q" || k === "e") input.current.turn = 0;
@@ -334,22 +388,26 @@ export function GroveWorld({
     forest().holdStart(HOLD_MS / 1000);
     p0.onHint(p0.holdText?.(name) ?? `Keep holding: ${name} is listening…`);
   }, []);
+  const startHoldRef = useRef(startHold);
+  startHoldRef.current = startHold;
 
-  // Letting go anywhere cancels an unfinished hold.
-  useEffect(() => {
-    const up = () => {
-      const h = live.current.hold;
-      if (h) clearTimeout(h.timer);
-      if (h) forest().holdStop();
-      if (h && performance.now() - h.start < HOLD_MS)
-        props.current.onHint(
-          `Too quick: ${castRules(h.id).name} needs a moment. Hold a little longer.`,
-        );
-      live.current.hold = null;
-    };
-    window.addEventListener("pointerup", up);
-    return () => window.removeEventListener("pointerup", up);
+  // Letting go (the mouse anywhere, or Space) cancels an unfinished hold.
+  const releaseHold = useCallback(() => {
+    const h = live.current.hold;
+    if (h) clearTimeout(h.timer);
+    if (h) forest().holdStop();
+    if (h && performance.now() - h.start < HOLD_MS)
+      props.current.onHint(
+        `Too quick: ${castRules(h.id).name} needs a moment. Hold a little longer.`,
+      );
+    live.current.hold = null;
   }, []);
+  const releaseHoldRef = useRef(releaseHold);
+  releaseHoldRef.current = releaseHold;
+  useEffect(() => {
+    window.addEventListener("pointerup", releaseHold);
+    return () => window.removeEventListener("pointerup", releaseHold);
+  }, [releaseHold]);
 
   // The level's moments, heard: the Heartwood waking (or not), and each mushroom lighting up,
   // being hurt, or being found.
@@ -472,7 +530,12 @@ export function GroveWorld({
                 className="group absolute left-0 top-0"
                 style={{ visibility: "hidden" }}
               >
-                <CastLabel c={c} view={cast[c.id]} post={posts?.[c.id]} />
+                <CastLabel
+                  c={c}
+                  view={cast[c.id]}
+                  post={posts?.[c.id]}
+                  near={nearby === c.id && playing && !moveBlock}
+                />
               </div>
             ))}
           </div>
@@ -483,14 +546,16 @@ export function GroveWorld({
             {!focus && (
               <>
                 {minimap && (
-                  <div className="pointer-events-none absolute bottom-4 left-4 z-10 hidden lg:block [@media(max-height:760px)]:hidden">
-                    <Minimap live={live} goal={goal ?? null} opened={opened} />
+                  <div className="pointer-events-none absolute bottom-4 left-4 z-20 hidden md:block">
+                    <Minimap live={live} goal={goal ?? null} opened={opened} cast={cast} />
                   </div>
                 )}
                 <Controls rows={controls} />
               </>
             )}
             <RegionBanner live={live} />
+            <PauseOverlay />
+            <ChoiceKeys />
             <GloomToast />
           </>
         )}
@@ -518,7 +583,7 @@ export type ControlRow = [string[], string];
 const CONTROLS: ControlRow[] = [
   [["W", "A", "S", "D"], "Move"],
   [["Click"], "Walk there"],
-  [["Hold"], "Talk"],
+  [["Space"], "Hold to talk"],
   [["Q", "E"], "Turn camera"],
 ];
 
@@ -759,24 +824,38 @@ function LabelProjector({
         continue;
       }
       el.style.visibility = "visible";
-      // Near enough to read why it's here.
+      // Near enough to read why it's here; far enough that what it said is left behind.
       const p = live.current!.player;
-      el.dataset.near = String(Math.hypot(p.x - at.x, p.z - at.z) < 8);
+      const d = Math.hypot(p.x - at.x, p.z - at.z);
+      el.dataset.near = String(d < 8);
+      el.dataset.far = String(d > 12 && live.current!.focus !== c.id);
       el.style.transform = `translate(${((v.x + 1) / 2) * size.width}px, ${((1 - v.y) / 2) * size.height}px) translate(-50%, -100%)`;
     }
   });
   return null;
 }
 
-function CastLabel({ c, view, post }: { c: CastMember; view: CastView; post?: string }) {
+function CastLabel({
+  c,
+  view,
+  post,
+  near,
+}: {
+  c: CastMember;
+  view: CastView;
+  post?: string;
+  /** You're next to it: holding Space would start a conversation. */
+  near?: boolean;
+}) {
   if (view.hidden) return null;
   const bubble = view.bubble;
   return (
     <div className="flex flex-col items-center gap-1.5">
+      {/* What it said stays until you walk away from it. */}
       {bubble && (
         <div
           key={bubble.text}
-          className="animate-rise-in w-max max-w-60 rounded-2xl px-3.5 py-2 text-center text-[15px] leading-snug shadow-lg"
+          className="animate-rise-in w-max max-w-60 rounded-2xl px-3.5 py-2 text-center text-[15px] leading-snug shadow-lg group-data-[far=true]:hidden"
           style={{
             background: bubble.tone === "cut" ? "rgba(90,30,25,0.94)" : "rgba(247,243,232,0.96)",
             color: bubble.tone === "cut" ? C.ivory : "#13211f",
@@ -795,21 +874,37 @@ function CastLabel({ c, view, post }: { c: CastMember; view: CastView; post?: st
         </div>
       )}
       <div
-        className="whitespace-nowrap rounded-full px-3 py-0.5 text-[14px] font-semibold"
+        className={cn(
+          "flex items-center gap-1 whitespace-nowrap rounded-full px-3 py-0.5 text-[14px] font-semibold transition-transform",
+          near && "scale-110 shadow-[0_0_18px_rgba(242,184,75,0.55)]",
+          view.done && !near && "opacity-85",
+        )}
         style={{
-          background: "rgba(0,0,0,0.6)",
+          background: near ? "rgba(60,45,15,0.92)" : view.done ? "rgba(20,48,36,0.88)" : "rgba(0,0,0,0.6)",
           color: C.ivory,
           border: `1.5px solid ${
-            view.tone === "good"
-              ? c.look.glow
-              : view.tone === "bad"
-                ? C.coral
-                : "rgba(255,255,255,0.18)"
+            near
+              ? C.amber
+              : view.tone === "good"
+                ? c.look.glow
+                : view.tone === "bad"
+                  ? C.coral
+                  : view.done
+                    ? "#7fd1a3"
+                    : "rgba(255,255,255,0.18)"
           }`,
         }}
       >
+        {view.done && <Check className="h-3.5 w-3.5 text-[#7fd1a3]" strokeWidth={3} aria-label="Spoken with" />}
         {castRules(c.id).name}
       </div>
+      {near && (
+        <div className="animate-fade-in flex items-center gap-1.5 rounded-full bg-black/70 px-2.5 py-0.5 text-[12px] text-white/90">
+          Hold
+          <kbd className="rounded border border-white/30 bg-white/10 px-1.5 font-sans text-[11px]">Space</kbd>
+          {view.done ? "to talk again" : "to talk"}
+        </div>
+      )}
       {post && (
         <div className="hidden w-max max-w-56 rounded-lg bg-black/55 px-2.5 py-1 text-center text-[12px] leading-snug text-white/85 group-data-[near=true]:block">
           {post}

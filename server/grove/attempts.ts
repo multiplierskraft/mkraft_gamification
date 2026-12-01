@@ -18,6 +18,7 @@ import { HttpError } from "./errors";
 import type { Player } from "./identity";
 import { recordStanding } from "./leaderboard";
 import { activeRunFor, columnsOf, resultsOf, toRun, type Q } from "./runs";
+import { limitsFor } from "./live";
 import { contentDataFor } from "./texts";
 
 const A = schema.groveLevelAttempts;
@@ -137,7 +138,9 @@ export async function completeAttempt(me: Player, attemptId: string, input: unkn
     // The words and numbers of the run's content version: the rules score the level with the
     // same numbers the browser used, and the decision log says what the player saw.
     const content = await contentDataFor(runRow.contentVersionId, tx);
-    const r = withContent(content, () => replayLevel(a.level, run, events, { endTs }));
+    // Facilitator pauses and extra time: no more than the server gave.
+    const limits = await limitsFor(tx, a, me.id, runRow.orgId);
+    const r = withContent(content, () => replayLevel(a.level, run, events, { endTs, ...limits }));
     const issues = [...r.issues];
     if (r.elapsedMs > serverMs + CLOCK_SLACK_MS)
       issues.push(`clock: browser ${r.elapsedMs} ms, server ${serverMs} ms`);

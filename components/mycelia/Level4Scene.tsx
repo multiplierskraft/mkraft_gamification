@@ -34,7 +34,7 @@ const CONTROLS: ControlRow[] = [
   [["W", "A", "S", "D"], "Move"],
   [["Click"], "Walk there"],
   [["Walk up"], "Look closer"],
-  [["Hold"], "Ask a mushroom"],
+  [["Space"], "Hold: ask a mushroom"],
   [["1", "2"], "Choose"],
   [["Q", "E"], "Turn camera"],
 ];
@@ -61,6 +61,8 @@ export function Level4({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
       glow: shared ? 1 : 0.08 + t * 0.7,
       turned: t < T.shareBelow && !s.askedAll && !shared,
       tone: shared ? "good" : t < T.shareBelow && !s.askedAll ? "bad" : null,
+      // Spoken with: it shared its reading.
+      done: shared,
       bubble: s.say[c.id] ? { text: s.say[c.id]!, tone: "speak" } : null,
     };
     return v;

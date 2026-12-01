@@ -7,8 +7,11 @@
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
+import { BrandMark } from "@/components/Brand";
+
 import { AdminError, adminApi, tokenStore } from "./api";
 import { ContentEditor, Versions } from "./content";
+import { Live } from "./live";
 import { Orgs } from "./orgs";
 import { RunDetail, Runs } from "./runs";
 import { Answers, Exports, Leaderboard, Overview, Players } from "./tabs";
@@ -16,6 +19,7 @@ import { Button, cx, inputCls } from "./ui";
 
 const TABS = [
   ["overview", "Overview"],
+  ["live", "Live"],
   ["players", "Players"],
   ["runs", "Runs"],
   ["orgs", "Organisations"],
@@ -66,8 +70,8 @@ function SignIn() {
           void submit();
         }}
       >
-        <h1 className="text-xl" style={{ fontFamily: "var(--font-fraunces), Georgia, serif" }}>
-          mKraft admin
+        <h1 className="flex items-center gap-2 text-xl" style={{ fontFamily: "var(--font-fraunces), Georgia, serif" }}>
+          <BrandMark className="h-8 w-8" /> MultipliersKraft admin
         </h1>
         <p className="text-sm text-white/60">Enter the admin token (ADMIN_TOKEN on the server).</p>
         <input
@@ -113,9 +117,10 @@ export function AdminApp() {
     <div className="min-h-[100dvh]">
       <header className="border-b border-white/10 bg-black/20">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-5 py-3">
-          <div className="flex items-baseline gap-3">
+          <div className="flex items-center gap-3">
+            <BrandMark className="h-7 w-7" />
             <span className="font-semibold" style={{ fontFamily: "var(--font-fraunces), Georgia, serif" }}>
-              mKraft admin
+              MultipliersKraft admin
             </span>
             <span className="text-xs text-white/40">Tree of Life: The Trust Grove</span>
           </div>
@@ -152,6 +157,7 @@ export function AdminApp() {
       </header>
       <main className="mx-auto max-w-7xl px-5 py-6">
         {tab === "overview" && <Overview openRun={setRun} />}
+        {tab === "live" && <Live />}
         {tab === "players" && (
           <Players
             showRuns={(name) => {

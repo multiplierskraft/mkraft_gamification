@@ -99,7 +99,24 @@ function blocksOf(md: string): Block[] {
   return out.map((b) => ({ ...b, text: clean(b.text.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/\*([^*\s][^*]*)\*/g, "$1")) }));
 }
 
+/** The MultipliersKraft logo as a data URL, for the PDF (null where it can't be fetched). */
+async function logoData(): Promise<string | null> {
+  if (typeof window === "undefined") return null;
+  try {
+    const blob = await (await fetch("/brand/multiplierskraft-logo.png")).blob();
+    return await new Promise((resolve) => {
+      const r = new FileReader();
+      r.onload = () => resolve(typeof r.result === "string" ? r.result : null);
+      r.onerror = () => resolve(null);
+      r.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+}
+
 export async function reportPdf(run: Run, name: string, summary: string | null) {
+  const logo = await logoData();
   const { jsPDF, GState } = await import("jspdf");
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const W = 210;
@@ -142,6 +159,7 @@ export async function reportPdf(run: Run, name: string, summary: string | null) 
   };
 
   // ── Hero ──────────────────────────────────────────────────────────────────
+  // (The MultipliersKraft logo goes in the hero's top right corner, drawn after the background.)
   const health = healthOf(run);
   const ending = run.ending ?? (health >= 50 ? "flicker" : "dark");
   /** A report before the end: no ending yet, just the story so far. */
@@ -166,6 +184,7 @@ export async function reportPdf(run: Run, name: string, summary: string | null) 
   for (const [fx, fy, r] of flies) doc.circle(fx, fy, r, "F");
   alpha(1);
 
+  if (logo) doc.addImage(logo, "PNG", W - M - 22, 5, 22, 10.6);
   font("helvetica", "bold", 8.5);
   color(AMBER);
   doc.setCharSpace(0.8);
@@ -486,7 +505,7 @@ export async function reportPdf(run: Run, name: string, summary: string | null) 
     doc.line(M, H - 12, W - M, H - 12);
     font("helvetica", "normal", 7.5);
     color(MUTED);
-    text("Tree of Life: The Trust Grove  ·  mKraft leadership games", M, H - 7);
+    text("Tree of Life: The Trust Grove  ·  a MultipliersKraft leadership game", M, H - 7);
     text(`${p} / ${pages}`, W - M, H - 7, { align: "right" });
   }
   return doc;

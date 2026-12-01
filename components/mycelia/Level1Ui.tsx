@@ -59,7 +59,7 @@ export function TitleCard({ s, talking }: { s: Council; talking?: boolean }) {
         <span>{lit} of 5 shared</span>
         <span className="flex items-center gap-1 tabular-nums text-white/80">
           <Timer className="h-3.5 w-3.5" />
-          {s.relaxed ? "Relaxed" : fmtClock(councilMs() - s.t)}
+          {s.relaxed ? "Relaxed" : fmtClock(councilMs() + s.extraMs - s.t)}
         </span>
         <span className="font-semibold tabular-nums" style={{ color: C.amber }}>
           {s.points} pts

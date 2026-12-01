@@ -170,7 +170,7 @@ export function ElderBar({ s, hint }: { s: Finale; hint: string | null }) {
   return (
     <Speaker who="elder" text={elderLine(s)}>
       <p className="mt-1 text-[0.82rem] text-white/55">
-        {hint ?? "Walk to a mushroom with a task, then press and hold it."}
+        {hint ?? "Walk to a mushroom with a task, then hold Space."}
       </p>
     </Speaker>
   );

@@ -29,7 +29,7 @@ import { HintPill, LevelBrief, Toast } from "./ui";
 const CONTROLS: ControlRow[] = [
   [["W", "A", "S", "D"], "Move"],
   [["Click"], "Walk there"],
-  [["Hold"], "Listen / pass on"],
+  [["Space"], "Hold: listen / pass on"],
   [["Q", "E"], "Turn camera"],
 ];
 /** Level 2 · Signal Roots: pass a warning through the roots without it changing on the way. */
@@ -87,6 +87,8 @@ export function Level2({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
             : null,
       // Still waiting for the warning (what the one you're with says is in the panel below).
       waiting: c.id === "morel" ? !s.heard : !!h && h.check === undefined,
+      // Spoken with: Morel once you've heard it, the others once the warning has passed.
+      done: c.id === "morel" ? s.heard : !!h && h.check !== undefined,
     };
     return v;
   });
@@ -155,6 +157,7 @@ export function Level2({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
                     who="elder"
                     text={elderLine(s, run)}
                     mood={s.distortion > 0 ? "sad" : "calm"}
+                    closable
                   />
                 </div>
               </div>

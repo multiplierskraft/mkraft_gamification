@@ -189,7 +189,7 @@ export function LevelSelect({
             {confirmRestart && (
               <ConfirmDialog
                 title="Start over?"
-                text={`This ends your current run${run.results.length ? ` and its ${run.results.length} finished level${run.results.length === 1 ? "" : "s"}` : ""}. You'll begin again from Level 1. This can't be undone.`}
+                text={`This resets the whole game on this device: your run${run.results.length ? ` and its ${run.results.length} finished level${run.results.length === 1 ? "" : "s"}` : ""}, your name and your organisation. The game starts again from the name screen, as a new player. This can't be undone.`}
                 yes="Yes, start over"
                 no="No, keep my run"
                 onYes={() => {

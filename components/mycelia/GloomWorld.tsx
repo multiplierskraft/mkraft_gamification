@@ -2,6 +2,8 @@ import { Sparkles } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { TreePine } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { CloseX } from "./ui";
+import { useStickyMessage } from "./whereabouts";
 import * as THREE from "three";
 
 import { cn } from "@/lib/utils";
@@ -238,16 +240,15 @@ export function HeartChip({ run }: { run: Run }) {
   );
 }
 
-/** A word when the Gloom grows, strikes or fades, just under the top bar for a few seconds. */
+/**
+ * A word when the Gloom grows, strikes or fades, just under the top bar: stays until closed,
+ * replaced, or you walk away from where it appeared.
+ */
 export function GloomToast() {
   const g = useGloom();
-  const [msg, setMsg] = useState(g.message);
+  const [msg, close] = useStickyMessage(g.message);
   useEffect(() => {
-    if (!g.message) return;
-    setMsg(g.message);
-    cue(g.message.tone === "bad" ? "hurt" : "glow");
-    const id = setTimeout(() => setMsg(null), 6500);
-    return () => clearTimeout(id);
+    if (g.message) cue(g.message.tone === "bad" ? "hurt" : "glow");
   }, [g.message]);
   if (!g.level || !msg) return null;
   return (
@@ -255,7 +256,7 @@ export function GloomToast() {
       <div
         key={msg.key}
         className={cn(
-          "animate-rise-in max-w-md rounded-2xl border px-4 py-2.5 text-center text-[0.88rem] shadow-lg backdrop-blur-md",
+          "animate-rise-in pointer-events-auto flex max-w-md items-start gap-2 rounded-2xl border py-2.5 pl-4 pr-2.5 text-left text-[0.88rem] shadow-lg backdrop-blur-md",
           msg.tone === "bad"
             ? "border-[#E86A5A]/50 bg-[rgba(40,12,10,0.92)]"
             : "border-[#7fd1a3]/50 bg-[rgba(10,40,28,0.92)]",
@@ -263,7 +264,8 @@ export function GloomToast() {
         style={{ color: C.ivory }}
         role="status"
       >
-        {msg.text}
+        <span className="flex-1">{msg.text}</span>
+        <CloseX onClick={close} />
       </div>
     </div>
   );

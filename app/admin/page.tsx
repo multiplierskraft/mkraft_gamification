@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { AdminApp } from "./AdminApp";
 
 export const metadata: Metadata = {
-  title: "Admin · mKraft Gamification",
+  title: "Admin · MultipliersKraft Gamification",
   robots: { index: false, follow: false },
 };
 

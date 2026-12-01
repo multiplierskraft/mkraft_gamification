@@ -490,6 +490,8 @@ export function Board({
               <button
                 type="button"
                 disabled={s.picked.length !== 3}
+                // With three picked, Enter tests them (rather than picking a card).
+                data-enter-default
                 onClick={onTestAll}
                 className="rounded-full px-5 py-2 text-sm font-semibold text-[#0B2B2B] disabled:opacity-40"
                 style={{ background: C.amber }}

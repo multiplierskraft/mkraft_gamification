@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { claimSprintGrowth } from "@/components/sprint/storage";
-import { clearPendingOrg, loadOrg, loadPlayer, orgCodeFromLink, saveOrg } from "@/lib/game/player";
+import { clearPendingOrg, forgetPlayer, loadOrg, loadPlayer, orgCodeFromLink, saveOrg } from "@/lib/game/player";
 import { levelOf, recordMyceliaRun } from "@/lib/game/profile";
 import type { Capability } from "@/lib/game/types";
 
@@ -12,6 +12,7 @@ import { withHeart } from "./gloom";
 import { PERK_KIND, PerkContext, perkById } from "./perks";
 import { GroveWorld, type CastView } from "./GroveWorld";
 import { FinalScreen, LevelSelect, NameStep } from "./Hub";
+import { ConfirmDialog } from "./ui";
 import { postStanding, refreshBoards } from "./leaderboard";
 import type { CastId } from "./level1";
 import { Level1 } from "./Level1Scene";
@@ -81,6 +82,7 @@ export default function GroveScene() {
   // The server keeps runs when it has a database; otherwise this browser does.
   const [serverOk, setServerOk] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
 
   // Sound starts on the first tap or key press; the theme follows the screen.
   useEffect(() => unlockOnGesture(), []);
@@ -97,11 +99,13 @@ export default function GroveScene() {
 
   useEffect(() => {
     let live = true;
+    // The player's name (and organisation) come first, before the story or anything else.
     const show = (r: Run | null) => {
       if (!live) return;
+      if (r) setRun(r);
+      if (!loadPlayer()) return setScreen("name");
       if (!r) return setScreen("story");
-      setRun(r);
-      setScreen(r.level > 5 ? "final" : loadPlayer() ? "path" : "name");
+      setScreen(r.level > 5 ? "final" : "path");
     };
     void loadServerRun().then((s) => {
       if (!live) return;
@@ -161,7 +165,6 @@ export default function GroveScene() {
     saveRun(r);
     setRun(r);
     setNote(null);
-    // The leaderboard and the report need a name; ask once per device.
     setScreen(loadPlayer() ? "path" : "name");
   };
 
@@ -226,12 +229,21 @@ export default function GroveScene() {
     });
   const perks = { found: run?.perks ?? [], collect };
 
-  const restart = () => {
-    if (onServer(run)) void serverRuns.abandon(run!.id);
+  /** After a finished run: a new run for the same player. */
+  const playAgain = () => {
     clearRun();
     setRun(null);
     setNote(null);
     setScreen("story");
+  };
+
+  /** Start over: the whole game, from the name screen, as a new player. */
+  const restart = () => {
+    if (onServer(run)) void serverRuns.abandon(run!.id);
+    forgetPlayer();
+    setRun(null);
+    setNote(null);
+    setScreen("name");
   };
 
   if (screen === "level" && run) {
@@ -250,16 +262,25 @@ export default function GroveScene() {
         <Level5 key={key} {...props} />
       );
     // Back from inside a level: leave it for the level list, after checking.
-    const leave = () => {
-      if (window.confirm("Leave this level? You'll start it again from the beginning.")) {
-        abandonAttempt();
-        setNote(null);
-        setScreen("path");
-      }
-    };
+    const leave = () => setConfirmLeave(true);
     return (
       <BackContext.Provider value={leave}>
         <PerkContext.Provider value={perks}>{level}</PerkContext.Provider>
+        {confirmLeave && (
+          <ConfirmDialog
+            title="Leave this level?"
+            text="You'll start it again from the beginning next time."
+            yes="Yes, leave"
+            no="No, keep playing"
+            onYes={() => {
+              setConfirmLeave(false);
+              abandonAttempt();
+              setNote(null);
+              setScreen("path");
+            }}
+            onNo={() => setConfirmLeave(false)}
+          />
+        )}
       </BackContext.Provider>
     );
   }
@@ -288,7 +309,8 @@ export default function GroveScene() {
                 const p = loadPlayer();
                 if (serverOk && p) void serverRuns.rename(p.name, loadOrg()?.code ?? "").catch(() => {});
                 clearPendingOrg();
-                setScreen("path");
+                // First time: the story, then a new run. Changing the name later: back to the path.
+                setScreen(run ? (run.level > 5 ? "final" : "path") : "story");
               }}
             />
           )}
@@ -306,7 +328,7 @@ export default function GroveScene() {
               onRename={() => setScreen("name")}
             />
           )}
-          {screen === "final" && run && <FinalScreen run={run} onReplay={restart} />}
+          {screen === "final" && run && <FinalScreen run={run} onReplay={playAgain} />}
         </>
       }
     />

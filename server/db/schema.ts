@@ -179,8 +179,28 @@ export const groveLevelAttempts = pgTable(
     startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
     endedAt: timestamp("ended_at", { withTimezone: true }),
     finalState: jsonb("final_state"),
+    /** Extra time a facilitator gave this attempt, in ms (the level clock is pushed back). */
+    extraMs: integer("extra_ms").notNull().default(0),
   },
   (t) => [index("grove_attempts_run_idx").on(t.runId)],
+);
+
+/**
+ * A facilitator's pause: for everyone, one organisation, or one player. Open while `endedAt`
+ * is null. Level clocks stop while a pause applies to the player, and the server's replay
+ * allows a level as much paused time as these windows cover.
+ */
+export const pauseWindows = pgTable(
+  "pause_windows",
+  {
+    id: serial("id").primaryKey(),
+    scope: text("scope").$type<"all" | "org" | "user">().notNull(),
+    orgId: integer("org_id").references(() => organizations.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+  },
+  (t) => [index("pause_windows_open_idx").on(t.endedAt)],
 );
 
 /** Every action the player took, in order. Replayed through the engine on the server. */

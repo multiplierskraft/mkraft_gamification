@@ -151,7 +151,7 @@ const SLIDES: Slide[] = [
             [
               Footprints,
               "How to play",
-              "Walk the forest (WASD, arrows or click). Find mushrooms, press and hold to talk, and choose how you lead. Five places, one after another.",
+              "Walk the forest (WASD, arrows or click). Find mushrooms, hold Space next to one to talk, and choose your answers with the arrow keys and Enter. Five places, one after another.",
             ],
             [
               Ghost,

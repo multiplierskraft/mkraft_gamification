@@ -8,6 +8,10 @@
  * Time: ticks are not recorded. The level clocks (council, rot, Long Dark) are rebuilt from
  * the events' client timestamps in 250 ms steps, the same steps the browser uses, and the
  * caller checks those timestamps against the server's own clock.
+ *
+ * A facilitator can pause play and give extra time. The browser records `$pause` and `$resume`
+ * (the clock stands still in between) and an `extend` action; the caller says how much paused
+ * time and extra time the server actually allowed, and the replay grants no more than that.
  */
 import { heartOf, type GloomState } from "./gloom";
 import {
@@ -684,7 +688,13 @@ export function replayLevel(
   level: number,
   run: Run,
   events: LevelEvent[],
-  opts: { endTs?: number } = {},
+  opts: {
+    endTs?: number;
+    /** Most paused time to allow (the facilitator's pauses that covered this attempt). */
+    maxPauseMs?: number;
+    /** Extra time the facilitator gave this attempt. */
+    maxExtendMs?: number;
+  } = {},
 ): ReplayResult {
   const m = MACHINES[level];
   if (!m) throw new Error(`No level ${level}`);
@@ -714,10 +724,13 @@ export function replayLevel(
   };
 
   let clock: number | null = null; // client time the level clock last ticked to
+  let pausedAt: number | null = null;
+  let pauseLeft = opts.maxPauseMs ?? 0;
+  let extendLeft = opts.maxExtendMs ?? 0;
   let firstTs: number | null = null;
   let lastTs: number | null = null;
   const advance = (to: number) => {
-    if (!m.tick || clock === null) return;
+    if (!m.tick || clock === null || pausedAt !== null) return;
     while (to - clock >= TICK_MS && s.phase !== "end") {
       s = m.reduce(s, m.tick(TICK_MS), run);
       clock += TICK_MS;
@@ -758,6 +771,37 @@ export function replayLevel(
     actions[e.type] = (actions[e.type] ?? 0) + 1;
 
     if (e.type === "$end") {
+      lastTs = e.clientTs;
+      continue;
+    }
+    // A facilitator's pause: the clock stands still, for as long as the server allows.
+    if (e.type === "$pause") {
+      if (pausedAt === null) pausedAt = e.clientTs;
+      lastTs = e.clientTs;
+      continue;
+    }
+    if (e.type === "$resume") {
+      if (pausedAt !== null) {
+        const skip = Math.min(e.clientTs - pausedAt, pauseLeft);
+        if (skip < e.clientTs - pausedAt) issues.push(`#${e.seq} $resume: pause longer than allowed`);
+        pauseLeft -= skip;
+        const from = pausedAt;
+        pausedAt = null;
+        // The allowed part is skipped; any rest counts as play time.
+        if (clock !== null) clock = Math.max(clock, from) + skip;
+        advance(e.clientTs);
+      }
+      lastTs = e.clientTs;
+      continue;
+    }
+    if (e.type === "extend") {
+      const ms = Math.min(typeof e.payload.ms === "number" ? Math.max(0, e.payload.ms) : 0, extendLeft);
+      if (!m.tick || ms <= 0) {
+        issues.push(`#${e.seq} extend: not allowed`);
+        continue;
+      }
+      extendLeft -= ms;
+      apply({ type: "extend", ms }, e);
       lastTs = e.clientTs;
       continue;
     }

@@ -139,6 +139,8 @@ export function newKnot(run: Run): Knot {
 export type KnotAction =
   | { type: "begin" }
   | { type: "tick"; dt: number }
+  /** A facilitator gave extra time: the rot goes back by as much as it would spread in it. */
+  | { type: "extend"; ms: number }
   | { type: "talk"; side: Side }
   | { type: "leave" }
   | { type: "ask"; ask: Ask }
@@ -164,6 +166,11 @@ export function knot(s: Knot, a: KnotAction): Knot {
       if (s.phase !== "play") return s;
       const rot = s.rot + (a.dt / 1000) * T.rotPerSecond * (s.relaxed ? T.relaxedPace : 1);
       return rot >= 100 ? { ...s, rot: 100, phase: "end", talking: null } : { ...s, rot };
+    }
+    case "extend": {
+      if (s.phase !== "play" || a.ms <= 0) return s;
+      const back = (a.ms / 1000) * T.rotPerSecond * (s.relaxed ? T.relaxedPace : 1);
+      return { ...s, rot: Math.max(0, s.rot - back) };
     }
     case "talk":
       return s.phase === "play"

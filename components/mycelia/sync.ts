@@ -242,6 +242,42 @@ function stop() {
 /** Is a level being recorded for the server right now? */
 export const recording = () => !!current;
 
+export type Control = { paused: boolean; by: "all" | "org" | "you" | null; extraMs: number };
+
+/**
+ * Asks the server whether a facilitator has paused play for this player, and how much extra
+ * time the level being played has. Null when there's no level on the server, or no answer.
+ */
+export async function pollControl(): Promise<Control | null> {
+  const a = current;
+  if (!a) return null;
+  const id = await a.id;
+  if (!id) return null;
+  try {
+    const r = await api<Control>("GET", `/api/grove/control?attempt=${id}`);
+    return r.status === 200 ? r.data : null;
+  } catch {
+    return null;
+  }
+}
+
+// ── The facilitator's pause, for the overlay ─────────────────────────────────
+
+let pauseState: { paused: boolean; by: Control["by"] } = { paused: false, by: null };
+const pauseListeners = new Set<() => void>();
+export const pauseStore = {
+  get: () => pauseState,
+  set(next: { paused: boolean; by: Control["by"] }) {
+    if (next.paused === pauseState.paused && next.by === pauseState.by) return;
+    pauseState = next;
+    pauseListeners.forEach((l) => l());
+  },
+  subscribe(l: () => void) {
+    pauseListeners.add(l);
+    return () => void pauseListeners.delete(l);
+  },
+};
+
 /**
  * Finishes the level on the server: sends the last actions, then asks the server to replay
  * them and save the result. Resolves with the server's run and outcome.

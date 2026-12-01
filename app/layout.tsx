@@ -16,7 +16,7 @@ const fraunces = Fraunces({
 });
 
 export const metadata: Metadata = {
-  title: "mKraft Gamification",
+  title: "MultipliersKraft Gamification",
   description: "Leadership practice through play.",
 };
 

@@ -260,6 +260,8 @@ export function newFinale(run: Run): Finale {
 export type FinaleAction =
   | { type: "begin" }
   | { type: "tick"; dt: number }
+  /** A facilitator gave extra time: the Long Dark goes back by as much as it would come in it. */
+  | { type: "extend"; ms: number }
   | { type: "open"; id: TaskId }
   | { type: "close" }
   | { type: "choose"; index: number; run: Run }
@@ -288,6 +290,11 @@ export function finale(s: Finale, a: FinaleAction): Finale {
         (s.energy < T.tiredBelow ? T.tiredPace : 1);
       const dark = s.dark + (a.dt / 1000) * rate;
       return dark >= 1 ? { ...s, dark: 1, phase: "end", open: null } : { ...s, dark };
+    }
+    case "extend": {
+      if (s.phase !== "play" || a.ms <= 0) return s;
+      const back = (a.ms / 1000 / T.longDarkSeconds) * (s.relaxed ? T.relaxedPace : 1);
+      return { ...s, dark: Math.max(0, s.dark - back) };
     }
     case "open":
       return s.phase === "play" && !s.done[a.id] ? { ...s, open: a.id } : s;

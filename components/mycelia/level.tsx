@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 
+import { cue } from "./audio";
+
 import { CAST, type CastMember } from "./cast";
 import type { CastView } from "./GroveWorld";
 import { gloom, healthLost } from "./gloom";
 import type { CastId } from "./level1";
 import type { Run } from "./run";
-import { record } from "./sync";
+import { pauseStore, pollControl, record, recording } from "./sync";
 import { EndBanner, LevelResults, SporeLogModal } from "./ui";
 
 /**
@@ -27,6 +29,7 @@ export function useLevel<S extends { phase: string; feed?: Feed }, A>({
   dispatch,
   run,
   tick,
+  extend,
   wakeMs = WAKE_MS,
 }: {
   state: S;
@@ -34,6 +37,8 @@ export function useLevel<S extends { phase: string; feed?: Feed }, A>({
   run: Run;
   /** The level clock: called every 250 ms while the level is in its "play" phase. */
   tick?: (dt: number) => A;
+  /** Extra time from a facilitator, for levels with a clock. */
+  extend?: (ms: number) => A;
   wakeMs?: number;
 }) {
   const [screen, setScreen] = useState<LevelScreen>("play");
@@ -54,7 +59,45 @@ export function useLevel<S extends { phase: string; feed?: Feed }, A>({
     };
   }, [dispatch, run]);
 
-  const ticking = !!tick && state.phase === "play";
+  // A facilitator's pause and extra time: asked of the server every few seconds while playing.
+  const [paused, setPaused] = useState(false);
+  const given = useRef(0);
+  const extendRef = useRef(extend);
+  extendRef.current = extend;
+  useEffect(() => {
+    if (screen !== "play") return;
+    let live = true;
+    let wasPaused = false;
+    const check = async () => {
+      if (!recording()) return;
+      const c = await pollControl();
+      if (!live || !c) return;
+      if (c.paused !== wasPaused) {
+        wasPaused = c.paused;
+        record(c.paused ? "$pause" : "$resume");
+        setPaused(c.paused);
+        if (!c.paused) cue("open");
+      }
+      pauseStore.set({ paused: c.paused, by: c.by });
+      // New extra time: the level gets the part it hasn't had yet.
+      const more = c.extraMs - given.current;
+      if (more > 0 && extendRef.current && stateRef.current.phase === "play") {
+        given.current = c.extraMs;
+        dispatch(extendRef.current(more));
+      } else if (more > 0) given.current = c.extraMs;
+    };
+    void check();
+    const id = setInterval(() => void check(), 4000);
+    return () => {
+      live = false;
+      clearInterval(id);
+      pauseStore.set({ paused: false, by: null });
+      // Leaving the level while paused: the pause ends with it.
+      if (wasPaused) record("$resume");
+    };
+  }, [screen, dispatch]);
+
+  const ticking = !!tick && state.phase === "play" && !paused;
   useEffect(() => {
     if (!ticking) return;
     let last = performance.now();

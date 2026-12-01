@@ -160,6 +160,8 @@ export type Council = {
   startedAt: number;
   /** The run's seed: which loud one cuts in first, and the order of the replies. */
   seed: Seed;
+  /** Extra time a facilitator gave, in ms: added to the council clock. */
+  extraMs: number;
   /** Time spent in the council, in ms. */
   t: number;
   members: Record<CastId, Member>;
@@ -177,6 +179,8 @@ export type Council = {
 export type Action =
   | { type: "start"; relaxed: boolean; at: number; seed?: Seed }
   | { type: "tick"; dt: number }
+  /** A facilitator gave extra time. */
+  | { type: "extend"; ms: number }
   | { type: "invite"; id: CastId }
   | { type: "interrupt"; choice: "wait" | "let" }
   | { type: "reply"; reply: ReplyId }
@@ -188,6 +192,7 @@ export function newCouncil(): Council {
     relaxed: false,
     startedAt: 0,
     seed: null,
+    extraMs: 0,
     t: 0,
     members: Object.fromEntries(
       CAST_RULES.map((c) => [c.id, { status: "dim", firstTry: true }]),
@@ -242,10 +247,13 @@ export function council(s: Council, a: Action): Council {
         if (m.status === "silenced" && t - (m.silencedAt ?? 0) >= silentMs())
           members = { ...members, [c.id]: { ...m, status: "dim" } };
       }
-      if (!s.relaxed && t >= councilMs() && !s.talk)
+      if (!s.relaxed && t >= councilMs() + s.extraMs && !s.talk)
         return { ...s, t, members, phase: "end", endReason: "time" };
       return members === s.members ? { ...s, t } : { ...s, t, members };
     }
+
+    case "extend":
+      return s.phase === "play" && a.ms > 0 ? { ...s, extraMs: s.extraMs + a.ms } : s;
 
     case "invite": {
       if (s.phase !== "play" || s.talk) return s;

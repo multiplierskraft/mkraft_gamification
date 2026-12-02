@@ -21,6 +21,7 @@ import {
   MAX_PICKS,
   READINGS,
   causesFor,
+  cluesLeft,
   evidenceFor,
   testsLeft,
   type CauseId,
@@ -126,7 +127,7 @@ export function nextStep(s: Lab, run: Run) {
     return `Next: search the hollow and its edges for things worth a closer look (${n - s.looked.length} left). They show up once you are near.`;
   if (s.readings.length < 5)
     return guarded && guarded === 5 - s.readings.length
-      ? "Next: the rest don't trust you enough to share. Use “Who has something we haven't heard?” below."
+      ? "Next: the rest don't trust you enough to share. Ask the whole grove (option 1 below) to hear them."
       : `Next: walk to a mushroom and hold it to ask what it saw (${5 - s.readings.length} left).`;
   return "Next: you have all the evidence. Go to the clue board and choose what you think the cause is.";
 }
@@ -257,26 +258,38 @@ export function DetailCard({ s, run, latest }: { s: Lab; run: Run; latest: Lates
   );
 }
 
-/** Bottom, while searching: ask the whole grove, or take your clues to the board. Keys 1–2. */
+/**
+ * Bottom, while searching. First collect every clue (asking the whole grove if the guarded
+ * ones won't share), and only then go to the clue board: the board is shut until then, and
+ * there is no coming back from it. Keys 1–2.
+ */
 export function NextPanel({
   s,
-  relaxed,
+  run,
   onAskAll,
   onBoard,
 }: {
   s: Lab;
-  relaxed: boolean;
+  run: Run;
   onAskAll: () => void;
   onBoard: () => void;
 }) {
+  const n = LEVEL4.clues.length;
+  const left = cluesLeft(s, run);
+  // Mushrooms that won't share until the whole grove is asked.
+  const guarded = s.askedAll
+    ? 0
+    : CAST_RULES.filter((c) => !s.readings.includes(c.id) && run.trust[c.id] < T.shareBelow).length;
+  const canAsk = guarded > 0;
   const on = useMemo(
     () => (e: KeyboardEvent) => {
-      if (e.key === "1" && !s.askedAll) onAskAll();
-      if (e.key === "2") onBoard();
+      if (e.key === "1" && canAsk) onAskAll();
+      if (e.key === "2" && left.ready) onBoard();
     },
-    [s.askedAll, onAskAll, onBoard],
+    [canAsk, left.ready, onAskAll, onBoard],
   );
   useKeys(on);
+  const progress = `${s.looked.length}/${n} markers · ${s.readings.length}/5 mushrooms`;
   return (
     <div className="pointer-events-auto">
       <div className="mb-2 text-lg" style={{ ...serif, color: C.ivory }}>
@@ -284,21 +297,31 @@ export function NextPanel({
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <ChoiceCard
-          title="“Who has something we haven't heard?”"
+          title={left.ready && !canAsk ? "1. Clues collected" : "1. Collect clues"}
           line={
-            s.askedAll
-              ? "Asked. Even the guarded ones will share now."
-              : "Ask the whole grove. Everyone will share — it costs one test."
+            left.ready && !canAsk
+              ? `${progress}. You have everything you can get.`
+              : left.ready
+                ? `${progress}. ${guarded} won't share. Ask the whole grove “Who has something we haven't heard?” (costs one test), or go to the board without them.`
+                : canAsk
+                  ? `${progress}. Search the hollow and hold mushrooms. ${guarded} won't share unless you ask the whole grove (costs one test).`
+                  : `${progress}. Search the hollow and hold each mushroom to hear what it saw.`
           }
-          disabled={s.askedAll}
+          tone={left.ready && !canAsk ? "good" : "neutral"}
+          disabled={!canAsk}
           onClick={onAskAll}
-          tag={relaxed ? <EffectTag good>+ Every voice · − 1 test</EffectTag> : <KeyTag n={1} />}
+          tag={canAsk ? (run.relaxed ? <EffectTag good>+ Every voice · − 1 test</EffectTag> : <KeyTag n={1} />) : undefined}
         />
         <ChoiceCard
-          title="Go to the clue board"
-          line="Choose what you think the cause is (up to three), then test."
+          title="2. Go to the clue board"
+          line={
+            left.ready
+              ? "Choose what you think the cause is (up to three), then test. There's no coming back."
+              : `Opens once every clue is collected (${left.markers + left.voices} left).`
+          }
+          disabled={!left.ready}
           onClick={onBoard}
-          tag={<KeyTag n={2} />}
+          tag={left.ready ? <KeyTag n={2} /> : undefined}
         />
       </div>
     </div>

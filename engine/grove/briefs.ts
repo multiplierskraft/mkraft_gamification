@@ -103,7 +103,7 @@ export const BRIEFS: Record<number, Brief> = {
       ],
       [
         "2. Choose your hypotheses",
-        "At the clue board, pick up to three possible causes. Each card shows which of your clues point to it: pick the ones the evidence supports. Once you start testing, your picks are final.",
+        "The clue board opens once every clue is collected. There, pick up to three possible causes. Each card shows which of your clues point to it: pick the ones the evidence supports. Once you start testing, your picks are final.",
       ],
       [
         "3. Test",

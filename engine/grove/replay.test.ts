@@ -187,12 +187,40 @@ describe("Level 3 replay", () => {
 });
 
 describe("Level 4 replay", () => {
+  it("keeps the clue board shut until every clue is collected", () => {
+    // Puffball doesn't trust you: the board opens without its reading, unless the grove is asked.
+    const run = runWith({ trust: { morel: 0.8, inkcap: 0.8, bracket: 0.8, puffball: 0, chanterelle: 0.8 } });
+    let s = lab(newLab(), { type: "begin" }, run);
+    s = lab(s, { type: "toPick" }, run);
+    expect(s.phase).toBe("gather");
+    for (const id of ["morel", "inkcap", "bracket", "chanterelle"] as const) s = lab(s, { type: "ask", id }, run);
+    for (const id of ["puddle", "drift", "channel", "stump"]) s = lab(s, { type: "look", id }, run);
+    expect(lab(s, { type: "toPick" }, run).phase).toBe("gather");
+    s = lab(s, { type: "look", id: "roots" }, run);
+    expect(lab(s, { type: "toPick" }, run).phase).toBe("pick");
+    // Once the grove is asked, Puffball's reading has to be heard too.
+    s = lab(s, { type: "askAll" }, run);
+    expect(lab(s, { type: "toPick" }, run).phase).toBe("gather");
+    s = lab(s, { type: "ask", id: "puffball" }, run);
+    expect(lab(s, { type: "toPick" }, run).phase).toBe("pick");
+  });
+
   it("matches a lab session and records picks and tests", () => {
     const run = runWith({ trust: { morel: 0.8, inkcap: 0.8, bracket: 0.8, puffball: 0.8, chanterelle: 0.8 } });
     const steps: Step[] = [
       [0, "begin"],
+      // The board stays shut until every clue is collected.
+      [500, "toPick"],
       [1000, "ask", { id: "morel" }],
+      [1100, "ask", { id: "inkcap" }],
+      [1200, "ask", { id: "bracket" }],
+      [1300, "ask", { id: "puffball" }],
+      [1400, "ask", { id: "chanterelle" }],
       [2000, "look", { id: "puddle" }],
+      [2100, "look", { id: "drift" }],
+      [2200, "look", { id: "channel" }],
+      [2300, "look", { id: "stump" }],
+      [2400, "look", { id: "roots" }],
       [3000, "toPick"],
       [4000, "pick", { cause: "dry" }],
       [4500, "pick", { cause: "cold" }],

@@ -15,15 +15,25 @@
   "BRIEFS.3.how.1.0": "Ask about needs",
   "BRIEFS.3.how.1.1": "Their demand is not their need. Ask what they need, and why.",
   "BRIEFS.3.how.2.0": "Watch the rot",
-  "BRIEFS.3.how.2.1": "Attacking, splitting it fast or walking away makes the rot jump.",
+  "BRIEFS.3.how.2.1": [
+   "Attacking, splitting it fast or walking away makes the rot jump.",
+   "Taking sides, rushing a split or walking away makes the rot jump closer and costs you time."
+  ],
   "BRIEFS.3.how.3.0": "Propose",
   "BRIEFS.3.how.3.1": "Once both have shared a need, propose an accord.",
   "BRIEFS.3.story.0": "The warning was heard: the Old Pool must be protected. Follow the path north to it. Two root systems are knotted around it, each claiming all of its water.",
   "BRIEFS.3.story.1": "Chanterelle leads the east roots. Bracket leads the west. While they fight, rot spreads from the knot toward the pool.",
   "BRIEFS.4.how.0.0": "Search",
-  "BRIEFS.4.how.0.1": "Walk through the hollow. Anything odd — water, stones, stumps — walk up to it to look.",
+  "BRIEFS.4.how.0.1": [
+   "Walk through the hollow. Anything odd — water, stones, stumps — walk up to it to look.",
+   "Walk up to each glowing marker in the hollow to look at it, and hold Space next to each mushroom to ask what it has seen. Clues from Level 1 are already in your list."
+  ],
   "BRIEFS.4.how.1.0": "Ask",
-  "BRIEFS.4.how.1.1": "Hold each mushroom to ask what it has seen. More voices, better information.",
+  "BRIEFS.4.how.1.1": [
+   "Hold each mushroom to ask what it has seen. More voices, better information.",
+   "At the clue board, pick up to three possible causes. Each card shows which of your clues point to it: pick the ones the evidence supports. Once you start testing, your picks are final.",
+   "At the clue board, pick up to three possible causes. Each card shows which of your clues point to it: pick the ones the evidence supports."
+  ],
   "BRIEFS.4.how.2.0": "Hear everyone",
   "BRIEFS.4.how.2.1": "Some won't share unless you ask the whole grove. It costs a test.",
   "BRIEFS.4.how.3.0": "Pick three",

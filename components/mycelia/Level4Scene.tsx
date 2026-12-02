@@ -145,7 +145,7 @@ export function Level4({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
                   </div>
                   <NextPanel
                     s={s}
-                    relaxed={run.relaxed}
+                    run={run}
                     onAskAll={() => dispatch({ type: "askAll" })}
                     onBoard={() => dispatch({ type: "toPick" })}
                   />

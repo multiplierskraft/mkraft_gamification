@@ -130,9 +130,12 @@ describe("numbers per content version", () => {
 
   it("scores a level with the run's numbers, the same in the browser and on the server", () => {
     const tuning = { testBudget: 2, l4BigMissPenalty: 25 };
-    const r0 = run({ seed: null });
+    const trust = { morel: 0.8, inkcap: 0.8, bracket: 0.8, puffball: 0.8, chanterelle: 0.8 };
+    const r0 = run({ seed: null, trust });
     const steps: [string, Record<string, unknown>][] = [
       ["begin", {}],
+      ...Object.keys(trust).map((id): [string, Record<string, unknown>] => ["ask", { id }]),
+      ...["puddle", "drift", "channel", "stump", "roots"].map((id): [string, Record<string, unknown>] => ["look", { id }]),
       ["toPick", {}],
       ["pick", { cause: "dry" }],
       ["pick", { cause: "cold" }],

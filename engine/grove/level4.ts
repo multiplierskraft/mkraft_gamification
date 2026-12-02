@@ -146,6 +146,19 @@ const fb = (text: string, tone: "good" | "bad" | "neutral", points?: number) => 
   points,
 });
 
+/**
+ * What is still out there to collect: field markers not yet found, and mushrooms that would
+ * share if asked (the guarded ones only count once the grove has been asked). The clue board
+ * stays shut until both are zero: collect first, then decide.
+ */
+export function cluesLeft(s: Lab, run: Run) {
+  const markers = LEVEL4.clues.filter((c) => !s.looked.includes(c.id)).length;
+  const voices = CAST_RULES.filter(
+    (c) => !s.readings.includes(c.id) && (s.askedAll || run.trust[c.id] >= T.shareBelow),
+  ).length;
+  return { markers, voices, ready: markers === 0 && voices === 0 };
+}
+
 export const testsLeft = (s: Lab) => T.testBudget - s.tests.length - (s.askedAll ? 1 : 0);
 
 export function lab(s: Lab, a: LabAction, run: Run): Lab {
@@ -209,7 +222,7 @@ export function lab(s: Lab, a: LabAction, run: Run): Lab {
         ),
       };
     case "toPick":
-      return s.phase === "gather" ? { ...s, phase: "pick" } : s;
+      return s.phase === "gather" && cluesLeft(s, run).ready ? { ...s, phase: "pick" } : s;
     case "pick": {
       if (s.phase !== "pick") return s;
       const has = s.picked.includes(a.cause);

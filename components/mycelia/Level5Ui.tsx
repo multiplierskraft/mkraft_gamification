@@ -218,7 +218,6 @@ export function TaskPanel({
       aside={<p className="mt-1.5 text-[0.85rem] italic text-white/65">{memoryOf(task.id, run)}</p>}
       mood="calm"
       label="What do you do?"
-      onClose={onClose}
       closeLabel="Not yet"
     >
       {order.map((i, n) => (

@@ -53,6 +53,8 @@ export function Level4({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
     state: s,
     dispatch,
     run,
+    // Blasted out by the Gloom: the level ends where it stands.
+    end: () => ({ type: "giveUp" as const }),
     // The level clock; a facilitator's extra time adds to it.
     tick: (dt) => ({ type: "tick" as const, dt }),
     extend: (ms) => ({ type: "extend" as const, ms }),
@@ -119,8 +121,6 @@ export function Level4({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
             <LevelBar
               level={4}
               left={run.relaxed ? null : labLeft(s, run.relaxed)}
-              unfinished={s.found ? [] : ["the true cause of the rot hasn't been found"]}
-              onEnd={() => dispatch({ type: "giveUp" })}
             />
           )}
           {gathering && <ClueMarkers s={s} refs={markers} />}
@@ -192,7 +192,7 @@ export function Level4({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
               title: s.found ? "The true cause, found" : "The rot keeps its secret",
               line: s.found
                 ? "The blocked north spring left the old pool still, and still water grew the rot. Open the spring, and the grove can heal."
-                : "The true cause wasn't found. It follows you as unfinished business: Inkcap can help you find it in the final level.",
+                : "The true cause wasn't found. The final level will be harder without it.",
               stats: [
                 ["Tests used", `${s.tests.length}`],
                 ["Clues", `${evidence.length}`],

@@ -1,19 +1,18 @@
-import { AlertTriangle, FastForward, RotateCcw, Timer } from "lucide-react";
-import { useContext, useEffect, useState, useSyncExternalStore } from "react";
+import { AlertTriangle, Timer } from "lucide-react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { T } from "@/engine/grove/tuning";
 import { cn } from "@/lib/utils";
 
 import { cue } from "./audio";
-import { RestartLevelContext } from "./back";
 import { GLOOM } from "./gloom";
 import { C } from "./palette";
-import { ConfirmDialog, panel, serif } from "./ui";
+import { Modal, Primary, panel, serif } from "./ui";
 
 /**
- * The strip every level shares at the top of the screen: the level clock (the real time left,
- * whatever the level measures it in), and two ways out: start this level again, or move on
- * with what's unfinished.
+ * The clock every level shares at the top of the screen: the real time left, whatever the level
+ * measures it in. A level ends when it's done or when this runs out; players can't end it early
+ * or start it again (only a facilitator can restart a level, from the admin screen).
  */
 
 export const fmtClock = (ms: number) => {
@@ -25,20 +24,13 @@ export function LevelBar({
   level,
   left,
   what = "left",
-  unfinished,
-  onEnd,
 }: {
   level: number;
   /** Time left on the level clock, ms; null in relaxed mode (no clock). */
   left: number | null;
   /** What runs out: "left", "until the rot reaches the pool"… */
   what?: string;
-  /** What's still undone, for the "Move on" check. Empty: nothing is lost by moving on. */
-  unfinished: string[];
-  onEnd: () => void;
 }) {
-  const restart = useContext(RestartLevelContext);
-  const [ask, setAsk] = useState<"restart" | "end" | null>(null);
   // The last minute: the clock turns red and pulses.
   const urgent = left !== null && left <= 60_000;
   const low = left !== null && left <= 180_000;
@@ -70,53 +62,6 @@ export function LevelBar({
           </span>
         )}
       </div>
-      {restart && (
-        <button
-          type="button"
-          onClick={() => setAsk("restart")}
-          className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-white/15 bg-[rgba(10,32,29,0.85)] px-3 py-1.5 text-[0.78rem] text-white/80 backdrop-blur-md hover:bg-white/10 hover:text-white"
-        >
-          <RotateCcw className="h-3.5 w-3.5" /> <span className="hidden md:inline">Restart level</span>
-        </button>
-      )}
-      <button
-        type="button"
-        onClick={() => setAsk("end")}
-        className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-white/15 bg-[rgba(10,32,29,0.85)] px-3 py-1.5 text-[0.78rem] text-white/80 backdrop-blur-md hover:bg-white/10 hover:text-white"
-      >
-        <FastForward className="h-3.5 w-3.5" /> <span className="hidden md:inline">Move on</span>
-      </button>
-      {ask === "restart" && (
-        <ConfirmDialog
-          title="Start this level again?"
-          text="Everything you've done in this level so far is undone, and its clock starts again. Your earlier levels are kept."
-          yes="Yes, restart"
-          no="No, keep playing"
-          onYes={() => {
-            setAsk(null);
-            restart?.();
-          }}
-          onNo={() => setAsk(null)}
-        />
-      )}
-      {ask === "end" && (
-        <ConfirmDialog
-          title="Move on to the results?"
-          text={
-            unfinished.length
-              ? `Still unfinished: ${unfinished.join("; ")}. You can move on anyway: what's unfinished follows you into the next level as unfinished business, and you can still put it right there.`
-              : "The level ends here and you'll see how it went."
-          }
-          yes="Yes, move on"
-          no="No, keep playing"
-          onYes={() => {
-            setAsk(null);
-            cue("click");
-            onEnd();
-          }}
-          onNo={() => setAsk(null)}
-        />
-      )}
     </div>
   );
 }
@@ -163,29 +108,52 @@ export const mistakeStore = {
   close: () => setWarn({ open: false }),
 };
 
-/** Over the level after the third poor choice: what went wrong, keep going or start again. */
+/** Over the level after the third poor choice: what went wrong, and that it can't be undone. */
 export function MistakeWarning() {
   const w = useSyncExternalStore(mistakeStore.subscribe, mistakeStore.get, mistakeStore.get);
-  const restart = useContext(RestartLevelContext);
   useEffect(() => {
-    if (w.open) cue("hurt");
+    if (!w.open) return;
+    cue("hurt");
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" && e.key !== "Enter") return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      mistakeStore.close();
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
   }, [w.open]);
   if (!w.open || !w.level) return null;
   const creature = GLOOM[w.level]?.creature ?? "The Gloom";
   return (
-    <ConfirmDialog
-      title={`${w.count} poor choices`}
-      text={`The forest is rotting where they landed, and ${creature.toLowerCase()} are gathering. ${
-        w.lines.length ? `What went wrong: ${w.lines.join(" ")} ` : ""
-      }You can keep going and make up for it with better choices, or start this level again from the beginning.`}
-      yes="Restart the level"
-      no="Keep going"
-      onYes={() => {
-        mistakeStore.close();
-        restart?.();
-      }}
-      onNo={() => mistakeStore.close()}
-    />
+    <Modal>
+      <div role="alertdialog" aria-label="Poor choices">
+        <div className="flex items-center gap-2 text-[0.75rem] font-semibold uppercase tracking-[0.2em] text-[#F4A497]">
+          <AlertTriangle className="h-4 w-4" /> Warning
+        </div>
+        <h2 className="mt-1 text-2xl" style={serif}>
+          {w.count} poor choices
+        </h2>
+        <p className="mt-2 text-[0.92rem] leading-snug text-white/80">
+          The forest is rotting where they landed, and {creature.toLowerCase()} are gathering. Choices can&apos;t
+          be undone: the only way to push the Gloom back is to make better ones from here.
+        </p>
+        {w.lines.length > 0 && (
+          <ol className="mt-3 space-y-1.5">
+            {w.lines.map((line, i) => (
+              <li key={i} className="rounded-lg bg-black/30 px-3 py-1.5 text-[0.84rem] leading-snug text-white/85">
+                {line}
+              </li>
+            ))}
+          </ol>
+        )}
+        <div className="mt-5 flex justify-end">
+          <Primary onClick={() => mistakeStore.close()} autoFocus>
+            Keep going
+          </Primary>
+        </div>
+      </div>
+    </Modal>
   );
 }
 

@@ -18,12 +18,12 @@ import { BrandMark } from "@/components/Brand";
 import { cn } from "@/lib/utils";
 
 import { cue, forest, useAudioSettings } from "./audio";
-import { BackContext } from "./back";
+import { InLevelContext } from "./back";
 import { CAST } from "./cast";
 import { Bar } from "./hud";
 import { BadgeHex, ProgressPage } from "./Journey";
 import { useBlight } from "./Blight";
-import { useOpenThreads } from "./business";
+import { forestOf } from "@/engine/grove/forest";
 import { badgeStore } from "./ui";
 import { castRules } from "./level1";
 import { C } from "./palette";
@@ -89,13 +89,12 @@ export function TopNav({
   onTab: (t: Tab | null) => void;
 }) {
   const won = run ? run.results.filter((r) => r.won).length : 0;
-  const leave = useContext(BackContext);
+  const inLevel = useContext(InLevelContext);
   const router = useRouter();
-  // Back closes an open page first, then leaves the level, then goes home.
+  // Back closes an open page first, else goes home. In a level there's no way out until it ends.
   const back = () => {
     cue("click");
     if (tab) return onTab(null);
-    if (leave) return leave();
     router.push("/");
   };
   const btn =
@@ -105,19 +104,29 @@ export function TopNav({
       className="relative z-40 flex h-16 shrink-0 items-center gap-4 border-b border-white/10 px-4 sm:px-6"
       style={{ color: C.ivory, background: "linear-gradient(180deg, #071917, #0a221f)" }}
     >
-      <div className="flex items-center gap-1.5">
-        <button type="button" onClick={back} className={btn} aria-label="Back">
-          <ArrowLeft className="h-4 w-4" />
-          <span className="hidden sm:inline">Back</span>
-        </button>
-        <Link href="/" className={btn} aria-label="Home">
-          <Home className="h-4 w-4" />
-          <span className="hidden sm:inline">Home</span>
+      {(!inLevel || tab) && (
+        <div className="flex items-center gap-1.5">
+          <button type="button" onClick={back} className={btn} aria-label="Back">
+            <ArrowLeft className="h-4 w-4" />
+            <span className="hidden sm:inline">Back</span>
+          </button>
+          {!inLevel && (
+            <Link href="/" className={btn} aria-label="Home">
+              <Home className="h-4 w-4" />
+              <span className="hidden sm:inline">Home</span>
+            </Link>
+          )}
+        </div>
+      )}
+      {inLevel ? (
+        <span className="hidden shrink-0 xl:block">
+          <Logo />
+        </span>
+      ) : (
+        <Link href="/" aria-label="Home" className="hidden shrink-0 xl:block">
+          <Logo />
         </Link>
-      </div>
-      <Link href="/" aria-label="Home" className="hidden shrink-0 xl:block">
-        <Logo />
-      </Link>
+      )}
       <SmallBrand />
       <nav className="ml-2 hidden h-full items-stretch lg:flex" aria-label="Game sections">
         {TABS.map(([t, label]) => {
@@ -200,19 +209,19 @@ function BadgeChip({ run, onOpen }: { run: Run; onOpen: () => void }) {
   );
 }
 
-/** The forest's condition: rot left by earlier choices, and unfinished business still open. */
+/** The forest's condition: rot left by earlier choices, and how much earlier levels left undone. */
 function ForestChip({ run }: { run: Run }) {
   const rot = Math.round(useBlight(run));
-  const open = useOpenThreads(run).length;
+  const open = forestOf(run).threads.length;
   if (!rot && !open) return null;
   return (
     <div
       className="hidden items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[0.78rem] 2xl:flex"
-      title="Rot spreads with poor choices and disasters, and stays from level to level. Good choices and resolving unfinished business clear it."
+      title="Rot spreads with poor choices and disasters, and stays from level to level. Good choices clear it."
     >
       <span className="h-2.5 w-2.5 rounded-full" style={{ background: rot > 40 ? C.coral : rot > 15 ? C.amber : "#7fd1a3" }} />
       <span className="tabular-nums">Rot {rot}%</span>
-      {open > 0 && <span className="border-l border-white/15 pl-2 text-[#F2B84B]">{open} unfinished</span>}
+      {open > 0 && <span className="border-l border-white/15 pl-2 text-[#F2B84B]">{open} left undone</span>}
     </div>
   );
 }
@@ -279,6 +288,7 @@ export function NavPanel({
   onQuality: () => void;
   fpsText: React.RefObject<HTMLSpanElement | null>;
 }) {
+  const inLevel = useContext(InLevelContext);
   if (tab === "story")
     return (
       <div className="absolute inset-0 z-40">
@@ -409,6 +419,7 @@ export function NavPanel({
             {quality === "high" ? "High" : "Low"}
           </button>
         </div>
+        {!inLevel && (
         <Link
           href="/"
           className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-3 hover:bg-white/10"
@@ -418,6 +429,7 @@ export function NavPanel({
             Your run is saved between levels
           </span>
         </Link>
+        )}
       </div>
     </Sheet>
   );

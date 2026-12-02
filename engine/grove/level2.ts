@@ -132,7 +132,7 @@ export type RelayAction =
   /** The level clock (T.levelSeconds); a facilitator's extra time adds to it. */
   | { type: "tick"; dt: number }
   | { type: "extend"; ms: number }
-  /** Move on before the warning arrives: it carries forward as unfinished business. */
+  /** End the level where it stands (the Gloom blasted the player out). */
   | { type: "end" };
 
 /** Time left on the level clock, ms (relaxed mode has no limit). */
@@ -191,8 +191,9 @@ export function relay(s: Relay, a: RelayAction, run: Run): Relay {
         feed: fb(p.coach, a.phrase === "plain" ? "good" : "bad", pts),
       };
     }
+    // Once you're at a mushroom you have to send the warning: no stepping back to think again.
     case "leave":
-      return s.phase === "phrase" ? { ...s, phase: "find" } : s;
+      return s;
     case "arrived":
       return s.phase === "travel" ? { ...s, phase: "echo" } : s;
     case "check": {

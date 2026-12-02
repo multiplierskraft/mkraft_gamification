@@ -1,8 +1,11 @@
 {
  "_about": "Words and numbers the code has changed, with the value(s) they had before. scripts/seed-content.ts gives an edited content version the new value wherever it still has one of these old ones.",
  "texts": {
-  "BRIEFS.1.how.2.1": "Stand next to a mushroom. Press and hold it.",
-  "BRIEFS.2.how.0.1": "Walk to Morel and press and hold to hear the warning.",
+  "BRIEFS.1.goal": "Find the three quiet mushrooms hiding around the glade, then get all five to share what they know.",
+  "BRIEFS.1.how.1.1": "Walk around the edge of the glade. Look behind logs, rocks and the tree.",
+  "BRIEFS.1.how.4.0": "Repair",
+  "BRIEFS.1.how.4.1": "Shut someone down and they go quiet for a while. Come back and try again.",
+  "BRIEFS.1.story.1": "The loud ones are easy to find. The quiet ones are hiding around the edge of the glade — and will only speak if they feel safe.",
   "BRIEFS.3.goal": "Find out what each side really needs, then propose an accord that works for both.",
   "BRIEFS.3.how.0.0": "Talk",
   "BRIEFS.3.how.0.1": [
@@ -37,6 +40,9 @@
   "BRIEFS.5.how.3.1": "Once, you can pause to thank the grove. It costs a little time.",
   "BRIEFS.5.story.0": "The Long Dark is coming. The grove has one chance to wake the Heartwood.",
   "BRIEFS.5.story.1": "Four things must happen, all at once. Mushrooms who trust you will hold back the dark without being asked. Everything you did before counts now.",
+  "LEVEL1.hideSpots.log.line": "You find {name} tucked behind a fallen log, watching the council from a distance.",
+  "LEVEL1.hideSpots.log.post": "Behind a fallen log at the glade's edge, too shy to join.",
+  "LEVEL1.hideSpots.rocks.post": "Among the rocks at the glade's edge, keeping count of something.",
   "LEVEL_INFO.1.minutes": "10–15 min",
   "LEVEL_INFO.2.minutes": "10–15 min",
   "LEVEL_INFO.3.minutes": "10–15 min",
@@ -56,6 +62,7 @@
  },
  "tuning": {
   "councilSeconds": 360,
+  "findRadius": 6,
   "rotPerSecond": 0.55,
   "longDarkSeconds": 180,
   "darkStart": 0.18,

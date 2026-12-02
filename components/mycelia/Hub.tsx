@@ -159,13 +159,12 @@ export function LevelSelect({
           {forestOf(run).gloom > 0 && <SideStat k="Gloom following you" v={`${forestOf(run).gloom}`} />}
           {forestOf(run).threads.length > 0 && (
             <div className="rounded-xl border border-[#F2B84B]/30 bg-[#F2B84B]/10 px-3 py-2">
-              <div className="font-semibold text-[#F2B84B]">Unfinished business</div>
+              <div className="font-semibold text-[#F2B84B]">Left undone</div>
               <ul className="mt-1 space-y-0.5 text-white/75">
                 {forestOf(run).threads.map((t) => (
                   <li key={t.id}>· {MENDS[t.id].title}</li>
                 ))}
               </ul>
-              <div className="mt-1 text-[0.72rem] text-white/50">You can put these right in your next level.</div>
             </div>
           )}
           {fresh && (

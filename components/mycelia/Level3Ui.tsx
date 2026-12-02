@@ -181,7 +181,13 @@ export function Objective({ s, onPropose }: { s: Knot; onPropose: () => void }) 
               <ul className="mt-1.5 space-y-1.5">
                 {SIDES[side].needs.map((n, k) => (
                   <NeedRow key={k} done={k < s.revealed[side]}>
-                    {k < s.revealed[side] ? n : k === 0 ? "Why? Ask what it needs." : "There's more. Ask again."}
+                    {k < s.revealed[side]
+                      ? n
+                      : s.closed?.[side]
+                        ? "Never shared: it closed off after you pushed it."
+                        : k === 0
+                          ? "Why? Ask what it needs."
+                          : "There's more. Ask again."}
                   </NeedRow>
                 ))}
               </ul>
@@ -244,8 +250,7 @@ const ASK_LINE: Record<Ask, string> = {
 /** A short, situation-specific tip on how to talk this through: shown only when it adds something. */
 function tipFor(s: Knot, side: Side): string | null {
   const name = castRules(side).name;
-  if (isHurt(s, side))
-    return `${name} feels attacked. Go back to curiosity: ask what it needs.`;
+  if (s.closed?.[side]) return `${name} won't open up to you again.`;
   if (s.revealed[side] === 0 && s.trust[side] < T.guardedBelow && !s.warmed[side])
     return `${name} doesn't trust you yet. Stay curious and patient: it may need asking twice.`;
   if (s.revealed[side] === 0 && s.warmed[side]) return `${name} is listening now. Ask again.`;
@@ -269,7 +274,9 @@ export function TalkPanel({
   const side = s.talking;
   // What you last said to this leader, shown above their answer so the exchange reads as one.
   const [asked, setAsked] = useState<{ side: Side; ask: Ask } | null>(null);
-  const heardAll = !!side && s.revealed[side] >= 2;
+  // Everything heard, or shut to you for good: the only thing left is to step away.
+  const heardAll = !!side && (s.revealed[side] >= 2 || !!s.closed?.[side]);
+  const shut = !!side && !!s.closed?.[side];
   const ask = (a: Ask) => {
     if (side) setAsked({ side, ask: a });
     onAsk(a);
@@ -304,15 +311,16 @@ export function TalkPanel({
 
   const said = asked?.side === side ? askLabel(side, asked.ask) : null;
   const tip = heardAll ? null : tipFor(s, side);
-  const line = heardAll && !isHurt(s, side) ? SIDES[side].heard : (s.say[side] ?? SIDES[side].position);
+  const line = shut ? SIDES[side].hurt : heardAll ? SIDES[side].heard : (s.say[side] ?? SIDES[side].position);
 
   return (
     <Dialogue
       who={side}
       text={`“${line}”`}
       mood={f.mood}
-      onClose={onLeave}
-      label={heardAll ? `You know what ${name} needs` : `Your question to ${name}`}
+      // Once you've said something you can step away; not before.
+      onClose={s.spoke || heardAll ? onLeave : undefined}
+      label={shut ? `${name} has closed off` : heardAll ? `You know what ${name} needs` : `Your question to ${name}`}
       aside={
         <div className="mt-1.5 space-y-1 text-[0.8rem] text-white/60">
           <div>
@@ -339,11 +347,19 @@ export function TalkPanel({
           row
           n={1}
           title={
-            s.revealed[other] >= 2
-              ? "“Thank you. I think there's a way that works for you both.”"
-              : `“Thank you. Now I need to hear ${otherName}'s side.”`
+            shut
+              ? "Step away"
+              : s.revealed[other] >= 2
+                ? "“Thank you. I think there's a way that works for you both.”"
+                : `“Thank you. Now I need to hear ${otherName}'s side.”`
           }
-          line={s.revealed[other] >= 2 ? "Step away, then propose an accord." : `Step away and go to ${otherName}.`}
+          line={
+            shut
+              ? `${name} won't tell you any more. Work with what you know.`
+              : s.revealed[other] >= 2
+                ? "Step away, then propose an accord."
+                : `Step away and go to ${otherName}.`
+          }
           onClick={onLeave}
         />
       ) : (
@@ -367,6 +383,9 @@ export function TalkPanel({
 /** Why a deal can't be offered yet: whose need you haven't heard. */
 function missingFor(s: Knot, a: (typeof ACCORDS)[number]) {
   const left = (a.needs ?? []).filter((n) => s.revealed[n.side] <= n.need);
+  const shut = left.filter((n) => s.closed?.[n.side]);
+  if (shut.length)
+    return `${shut.map((n) => castRules(n.side).name).join(" and ")} closed off before telling you enough: this deal can't be offered now.`;
   return left.length
     ? `First hear more from ${left.map((n) => castRules(n.side).name).join(" and ")}: you don't know enough to offer this yet.`
     : "You need to learn more first.";

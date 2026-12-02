@@ -47,6 +47,8 @@ export function Level2({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
     state: s,
     dispatch,
     run,
+    // Blasted out by the Gloom: the level ends where it stands.
+    end: () => ({ type: "end" as const }),
     // The level clock; a facilitator's extra time adds to it.
     tick: (dt) => ({ type: "tick" as const, dt }),
     extend: (ms) => ({ type: "extend" as const, ms }),
@@ -149,10 +151,6 @@ export function Level2({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
             <LevelBar
               level={2}
               left={run.relaxed ? null : relayLeft(s, run.relaxed)}
-              unfinished={
-                s.phase === "arrive" ? [] : [`the warning hasn't reached the Heartwood yet (${s.hop} of ${CHAIN.length} passed it on)`]
-              }
-              onEnd={() => dispatch({ type: "end" })}
             />
           )}
           {s.phase !== "brief" && s.phase !== "end" && playing && !talking && (
@@ -244,7 +242,7 @@ export function Level2({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
                   : "The message changed on the way",
               line: s.delivered
                 ? `The Heartwood heard: ${arrivedText(s)}`
-                : "The level ended before the warning reached the Heartwood. It follows you as unfinished business: you can put it right with Morel in a later level.",
+                : "The level ended before the warning reached the Heartwood.",
               stats: [
                 ["Mistakes that travelled", `${s.distortion}`],
                 [

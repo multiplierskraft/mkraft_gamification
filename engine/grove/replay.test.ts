@@ -73,9 +73,6 @@ describe("Level 1 replay", () => {
       [5000, "$found", { id: "morel" }],
       [6000, "invite", { id: "morel" }],
       [7000, "reply", { reply: "risky" }],
-      [20_000, "invite", { id: "morel" }],
-      [21_000, "reply", { reply: "more" }],
-      [21_500, "leave"],
       [22_000, "$listen", { id: "inkcap" }],
       [23_000, "$found", { id: "inkcap" }],
       [24_000, "invite", { id: "inkcap" }],
@@ -99,7 +96,6 @@ describe("Level 1 replay", () => {
       "L1.reply:more",
       "L1.reply:why",
       "L1.reply:risky",
-      "L1.reply:more",
       "L1.reply:more",
       "L1.reply:more",
     ]);
@@ -168,7 +164,6 @@ describe("Level 3 replay", () => {
       [3000, "ask", { ask: "need" }],
       [4000, "leave"],
       [5000, "talk", { side: "bracket" }],
-      [6000, "ask", { ask: "unfair" }],
       [7000, "ask", { ask: "need" }],
       // Spring needs Bracket's second need: blocked.
       [8000, "accord", { accord: "spring", promise: true }],
@@ -183,11 +178,11 @@ describe("Level 3 replay", () => {
     same(level3Outcome(client.state), r.outcome);
     expect(r.outcome.won).toBe(true);
     expect((r.state as Knot).promiseKept).toBe(true);
-    expect(r.issues).toContain("#9 accord: no effect");
+    expect(r.issues).toContain("#8 accord: no effect");
     const accord = r.decisions.find((d) => d.promptId === "L3.accord")!;
     expect(accord.optionsShown.find((o) => o.id === "spring")!.available).toBe(true);
-    // Rot grew with time and jumped on the attack.
-    expect((r.state as Knot).rot).toBeGreaterThan(25);
+    // Rot grew with time.
+    expect((r.state as Knot).rot).toBeGreaterThan(T.rotStart);
   });
 });
 
@@ -202,11 +197,12 @@ describe("Level 4 replay", () => {
       [4000, "pick", { cause: "dry" }],
       [4500, "pick", { cause: "cold" }],
       [5000, "pick", { cause: "east" }],
+      // Changing your mind before testing is fine: east off, spring on.
+      [5500, "pick", { cause: "east" }],
+      [5600, "pick", { cause: "spring" }],
       [6000, "toTest"],
       [7000, "test", { cause: "dry", size: "big" }],
       [8000, "rethink"],
-      [9000, "pick", { cause: "spring" }],
-      [10_000, "toTest"],
       [11_000, "test", { cause: "spring", size: "small" }],
     ];
     const client = play<Lab>(newLab(), (s, a) => lab(s, a as never, run), steps, { starts: "begin" });
@@ -217,8 +213,6 @@ describe("Level 4 replay", () => {
       "L4.gather",
       "L4.pick",
       "L4.test",
-      "L4.next",
-      "L4.pick",
       "L4.test",
     ]);
     expect(r.decisions[2].chosen.quality).toBe("bad");

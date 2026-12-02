@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { forestOf, openThreads, threadsFrom, withMends } from "./forest";
+import { forestOf, threadsFrom } from "./forest";
 import { level1Outcome, newCouncil } from "./level1";
 import type { Relay } from "./level2";
 import { replayLevel, type LevelEvent } from "./replay";
@@ -19,8 +19,8 @@ const ev = (seq: number, type: string, clientTs: number, payload: Record<string,
   clientTs,
 });
 
-describe("moving on with objectives undone", () => {
-  it("ends Level 1 early and leaves every unheard voice as unfinished business", () => {
+describe("ending a level with objectives undone", () => {
+  it("ends Level 1 where it stands (after a blast) and records every unheard voice", () => {
     const r = replayLevel(1, run(), [
       ev(1, "start", 0),
       ev(2, "invite", 1000, { id: "puffball" }),
@@ -47,7 +47,7 @@ describe("moving on with objectives undone", () => {
     expect(threadsFrom(r.outcome).map((t) => t.id)).toEqual(["message"]);
   });
 
-  it("lets Level 3 and Level 5 end early too", () => {
+  it("lets Level 3 and Level 5 end where they stand too", () => {
     expect(replayLevel(3, run(), [ev(1, "begin", 0), ev(2, "end", 1000)]).ended).toBe(true);
     expect(replayLevel(5, run(), [ev(1, "begin", 0), ev(2, "end", 1000)]).ended).toBe(true);
   });
@@ -78,49 +78,20 @@ describe("Gloom and rot", () => {
   });
 });
 
-describe("unfinished business", () => {
-  const withThreads = () =>
-    applyOutcome(run(), { ...level1Outcome(newCouncil()), carry: { ...level1Outcome(newCouncil()).carry, clues: ["puffball"] } });
-
-  it("is open in the next level, and resolving it repairs what it cost", () => {
-    const r0 = withThreads();
-    expect(openThreads(r0, 2).map((t) => t.id)).toContain("voice:morel");
+describe("what a level leaves undone", () => {
+  it("stays on the record and can't be gone back to", () => {
+    const r0 = applyOutcome(run(), {
+      ...level1Outcome(newCouncil()),
+      carry: { ...level1Outcome(newCouncil()).carry, clues: ["puffball"] },
+    });
+    expect(forestOf(r0).threads.map((t) => t.id)).toContain("voice:morel");
     const r = replayLevel(2, r0, [
       ev(1, "begin", 0),
-      ev(2, "$mend", 1000, { thread: "voice:morel", option: "move-on" }),
-      ev(3, "$mend", 2000, { thread: "voice:morel", option: "listen" }),
-      ev(4, "$mend", 3000, { thread: "voice:morel", option: "listen" }),
-      ev(5, "end", 4000),
+      ev(2, "$mend", 1000, { thread: "voice:morel", option: "listen" }),
     ]);
-    // The second "listen" is refused: it's already resolved.
-    expect(r.issues).toContain("#4 $mend: not allowed");
-    expect(r.decisions.filter((d) => d.promptId === "mend.voice:morel").map((d) => d.chosen.quality)).toEqual([
-      "bad",
-      "good",
-    ]);
-    expect(r.outcome.carry.resolved).toEqual(["voice:morel"]);
-    const next = applyOutcome(r0, r.outcome);
-    expect(next.clues).toContain("morel");
-    expect(next.trust.morel).toBeGreaterThanOrEqual(0.8);
-    expect(forestOf(next).threads.map((t) => t.id)).not.toContain("voice:morel");
-    // Level 2 ended early: its own business joins the list.
-    expect(forestOf(next).threads.map((t) => t.id)).toContain("message");
-  });
-
-  it("can settle the accord in a later level", () => {
-    const r0 = run({ forest: { gloom: 0, blight: 0, threads: [{ id: "accord", level: 3, owner: "bracket" }] }, level: 4 });
-    const o = withMends(
-      { level: 4, won: true, points: 0, kind: "insight", shadow: { command: 0, avoid: 0, collaborate: 0 }, summary: "", skills: {}, carry: { causeFound: true } },
-      [{ thread: "accord", option: "listen" }],
-      r0,
-    );
-    const next = applyOutcome(r0, o);
-    expect(next.accord).toBe("full");
-    expect(forestOf(next).threads).toEqual([]);
-  });
-
-  it("can't be answered for a thread the run doesn't have", () => {
-    const r = replayLevel(2, run(), [ev(1, "begin", 0), ev(2, "$mend", 100, { thread: "cause", option: "listen" })]);
-    expect(r.issues).toContain("#2 $mend: not allowed");
+    expect(r.issues).toContain("#2 $mend: not allowed here");
+    const next = applyOutcome(r0, { ...r.outcome, won: true });
+    expect(next.clues).not.toContain("morel");
+    expect(forestOf(next).threads.map((t) => t.id)).toContain("voice:morel");
   });
 });

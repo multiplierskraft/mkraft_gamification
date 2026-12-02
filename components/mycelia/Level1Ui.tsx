@@ -42,9 +42,9 @@ function feeling(id: CastId, st: Status, found: boolean, firstTry = true): Feeli
   const quiet = castRules(id).voice === "quiet";
   if (!found) return { word: "Hiding", trust: 0, mood: "calm", color: "rgba(255,255,255,0.45)" };
   if (st === "glowing") return { word: "Shared ✓", trust: 1, mood: "happy", color: "#7fd1a3" };
-  if (st === "silenced") return { word: "Hurt", trust: 0.15, mood: "sad", color: C.coral };
+  if (st === "silenced") return { word: "Shut down", trust: 0.15, mood: "sad", color: C.coral };
   // Spoken to before, and it went badly: it can be won back.
-  if (st === "dim" && !firstTry) return { word: "Try again", trust: 0.25, mood: "sad", color: "#ffb3a8" };
+  if (st === "dim" && !firstTry) return { word: "Shut down", trust: 0.15, mood: "sad", color: C.coral };
   if (st === "sharing")
     return { word: "Opening up", trust: quiet ? 0.4 : 0.6, mood: "calm", color: C.amber };
   return quiet
@@ -310,7 +310,6 @@ export function TalkPanel({
       who={talk.id}
       text={`“${who.idea}”`}
       mood={interrupted ? "sad" : "calm"}
-      onClose={onLeave}
       label={interrupted ? `${by.name} cut in. What do you do?` : `Your answer to ${who.name}`}
       aside={
         interrupted ? (

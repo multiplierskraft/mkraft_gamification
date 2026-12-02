@@ -13,7 +13,6 @@
  * (the clock stands still in between) and an `extend` action; the caller says how much paused
  * time and extra time the server actually allowed, and the replay grants no more than that.
  */
-import { MENDS, isThreadId, openThreads, withMends, type Mend } from "./forest";
 import { heartOf, type GloomState } from "./gloom";
 import {
   CAST_RULES,
@@ -731,11 +730,7 @@ export function replayLevel(
     disasters: 0,
     bad: 0,
     good: 0,
-    mended: 0,
   };
-  // Unfinished business from earlier levels, answered during this one.
-  const open = new Set(openThreads(run, level).map((t) => t.id));
-  const mends: Mend[] = [];
   const feedGloom = (tone: "good" | "bad" | "neutral") => {
     if (tone === "bad") g.bad += 1;
     else if (tone === "good") g.good += 1;
@@ -834,40 +829,6 @@ export function replayLevel(
       lastTs = e.clientTs;
       continue;
     }
-    // Going back to unfinished business: one answer to it, from the run's own list.
-    if (e.type === "$mend") {
-      const thread = e.payload.thread;
-      const mend = isThreadId(thread) ? MENDS[thread] : null;
-      const opt = mend?.options.find((o) => o.id === e.payload.option);
-      if (!mend || !opt || !isThreadId(thread) || !open.has(thread) || s.phase === "end") {
-        issues.push(`#${e.seq} $mend: not allowed`);
-        lastTs = e.clientTs;
-        continue;
-      }
-      const tone = opt.quality === "good" ? "good" : opt.quality === "bad" ? "bad" : "neutral";
-      feedGloom(tone);
-      if (opt.quality === "good") {
-        open.delete(thread);
-        mends.push({ thread, option: opt.id });
-        g.mended += 1;
-      }
-      decisions.push({
-        level,
-        seq: e.seq,
-        clientTs: e.clientTs,
-        msSincePrevious: lastTs === null ? null : e.clientTs - lastTs,
-        promptId: `mend.${thread}`,
-        prompt: `${mend.title}. ${mend.prompt}`,
-        speaker: mend.owner,
-        optionsShown: mend.options.map((o) => ({ id: o.id, text: o.label, quality: o.quality })),
-        chosen: { id: opt.id, text: opt.label, quality: opt.quality, style: opt.quality === "good" ? "collaborate" : opt.quality === "bad" ? "command" : "avoid" },
-        effects: {},
-        coaching: opt.quality === "good" ? mend.resolved : opt.line,
-        context: { thread, fromLevel: run.forest?.threads.find((t) => t.id === thread)?.level ?? null },
-      });
-      lastTs = e.clientTs;
-      continue;
-    }
     if (e.type === "$found" || e.type === "$listen") {
       const id = oneOf(e.payload.id, LEVEL1.hidden);
       if (level !== 1 || !id || s.phase !== "play") issues.push(`#${e.seq} ${e.type}: ignored`);
@@ -910,9 +871,8 @@ export function replayLevel(
     message: null,
     bad: g.bad,
     good: g.good,
-    mended: g.mended,
   };
-  const outcome = heartOf(withMends(m.outcome(s, world), mends, run), gloomState);
+  const outcome = heartOf(m.outcome(s, world), gloomState);
   return {
     level,
     state: s,

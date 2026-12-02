@@ -1,5 +1,5 @@
 import { Award, Ghost, X } from "lucide-react";
-import { useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { cn } from "@/lib/utils";
@@ -7,7 +7,6 @@ import { cn } from "@/lib/utils";
 import { cue } from "./audio";
 import { T } from "@/engine/grove/tuning";
 
-import { RestartLevelContext } from "./back";
 import { GLOOM, gloom } from "./gloom";
 import { castRules, type CastId } from "./level1";
 import { Portrait } from "./Portraits";
@@ -262,7 +261,7 @@ export function LevelBrief({
                 <span>
                   <b>{castRules(id).name}</b>{" "}
                   <span className="text-white/70">
-                    {hidden.includes(id) ? "Hiding somewhere at the edge of the glade." : posts[id]}
+                    {hidden.includes(id) ? "Hiding somewhere in the forest around the glade." : posts[id]}
                   </span>
                 </span>
               </li>
@@ -595,14 +594,11 @@ export function PauseOverlay() {
 
 /**
  * Blasted out by the Gloom. After the burst, the game holds: what happened, the poor choices
- * that fed them (with what each one taught), and how to keep them off next time. The level
- * starts again only when the player chooses to.
+ * that fed them (with what each one taught), and how to keep them off next time. Then the level
+ * ends as it stands: players can't restart a level (only a facilitator can, from the admin screen).
  */
 export function BlastOverlay() {
   const g = useSyncExternalStore(gloom.subscribe, gloom.get, gloom.get);
-  const restart = useContext(RestartLevelContext);
-  const restartRef = useRef(restart);
-  restartRef.current = restart;
   const [show, setShow] = useState<number | null>(null);
   useEffect(() => {
     if (!g.blasted) return setShow(null);
@@ -613,11 +609,11 @@ export function BlastOverlay() {
       ready = true;
       setShow(g.blasted);
     }, 1700);
-    // Everything waits; once the explanation is up, Enter starts the level again.
+    // Everything waits; once the explanation is up, Enter goes on to the results.
     const hold = (e: KeyboardEvent) => {
       e.stopImmediatePropagation();
       e.preventDefault();
-      if (ready && e.key === "Enter" && !e.repeat) restartRef.current?.();
+      if (ready && e.key === "Enter" && !e.repeat) gloom.endAfterBlast();
     };
     window.addEventListener("keydown", hold, true);
     return () => {
@@ -625,7 +621,7 @@ export function BlastOverlay() {
       window.removeEventListener("keydown", hold, true);
     };
   }, [g.blasted]);
-  if (!g.blasted || show !== g.blasted) return null;
+  if (!g.blasted || g.blastDone || show !== g.blasted) return null;
   const creature = GLOOM[g.level]?.creature ?? "The Gloom";
   return (
     <div
@@ -647,7 +643,7 @@ export function BlastOverlay() {
         <p className="mt-2 text-[0.95rem] leading-snug text-white/85">
           {creature} gathered around you, one for every poor choice that wasn&apos;t made up for. With{" "}
           {T.blastAt} already circling, one more was too many: they closed in and blew you out of the
-          level.
+          level. The level is over, and it counts as it stands.
         </p>
         {g.fed.length > 0 && (
           <div className="mt-4">
@@ -663,18 +659,18 @@ export function BlastOverlay() {
           </div>
         )}
         <div className="mt-4 rounded-lg border border-[#7fd1a3]/30 bg-[#7fd1a3]/10 px-3 py-2 text-[0.85rem] leading-snug text-white/85">
-          <b className="text-[#bfeec4]">Next time:</b> every good choice drives one of them away. When the
+          <b className="text-[#bfeec4]">In the next level:</b> every good choice drives one of them away. When the
           warning says the Gloom is at its limit, make your next choice a good one.
         </div>
         <div className="mt-5 flex justify-end">
           <button
             type="button"
             autoFocus
-            onClick={() => restart?.()}
+            onClick={() => gloom.endAfterBlast()}
             className="rounded-full px-6 py-2.5 text-[0.95rem] font-semibold text-[#0B2B2B]"
             style={{ ...serif, background: `linear-gradient(180deg, #ffd98a, ${C.amber})` }}
           >
-            Try the level again <kbd className="ml-1 rounded border border-[#0B2B2B]/30 px-1 text-[0.7rem]">Enter</kbd>
+            See how the level went <kbd className="ml-1 rounded border border-[#0B2B2B]/30 px-1 text-[0.7rem]">Enter</kbd>
           </button>
         </div>
       </div>

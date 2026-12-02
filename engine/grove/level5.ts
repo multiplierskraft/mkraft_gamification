@@ -300,7 +300,7 @@ export type FinaleAction =
   | { type: "close" }
   | { type: "choose"; index: number; run: Run }
   | { type: "rest" }
-  /** Move on with tasks undone: the dark is allowed to come. */
+  /** End the level where it stands (the Gloom blasted the player out). */
   | { type: "end" };
 
 const fb = (text: string, tone: "good" | "bad" | "neutral", points?: number) => ({
@@ -338,8 +338,9 @@ export function finale(s: Finale, a: FinaleAction): Finale {
     }
     case "open":
       return s.phase === "play" && !s.done[a.id] ? { ...s, open: a.id } : s;
+    // Once a task is open, you have to make the call.
     case "close":
-      return { ...s, open: null };
+      return s;
     case "end":
       return s.phase === "play" ? { ...s, phase: "end", open: null } : s;
     case "choose": {
@@ -398,7 +399,7 @@ export function level5Outcome(s: Finale): LevelOutcome {
       ? `The Heartwood woke before the Long Dark was ${Math.round(s.dark * 100)}% of the way in`
       : s.dark >= 1
         ? "The Long Dark reached the Heartwood"
-        : `You moved on with ${tasksDone(s)} of 4 tasks done`,
+        : `The level ended with ${tasksDone(s)} of 4 tasks done`,
     skills: { strategy: Math.max(5, Math.min(100, 25 + good * 18 + (woke(s) ? 10 : 0))) },
     carry: { energy: s.energy - s.startEnergy, finale: { ...s.done } },
   };

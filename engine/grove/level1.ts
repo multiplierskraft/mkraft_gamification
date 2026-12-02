@@ -192,8 +192,6 @@ export const REPLIES: {
 
 /** The council clock (six minutes by default); relaxed mode has no limit. */
 export const councilMs = () => T.councilSeconds * 1000;
-/** How long a shut-down mushroom stays silent before you can try again. */
-const silentMs = () => T.silentSeconds * 1000;
 
 /** The replies in the order this run shows them to this mushroom. */
 export const repliesFor = (seed: Seed, id: CastId) => shuffled(seed, `L1.reply.${id}`, REPLIES);
@@ -239,7 +237,8 @@ export type Council = {
   replies: Record<ReplyId, number>;
   feed: FeedItem | null;
   say: Partial<Record<CastId, { text: string; until: number }>>;
-  endReason?: "all" | "time" | "early";
+  /** all: every voice shared. settled: everyone has had their turn, some shut down. time: the clock. early: ended by the Gloom. */
+  endReason?: "all" | "time" | "early" | "settled";
 };
 
 export type Action =
@@ -252,7 +251,7 @@ export type Action =
   | { type: "leave" }
   | { type: "interrupt"; choice: "wait" | "let" }
   | { type: "reply"; reply: ReplyId }
-  /** Move on with the council unfinished: what's left carries forward as unfinished business. */
+  /** End the council where it stands (the Gloom blasted the player out). */
   | { type: "end" }
   | { type: "restart" };
 
@@ -293,6 +292,17 @@ const setMember = (s: Council, id: CastId, m: Partial<Member>) => ({
 const glowingCount = (s: Council) =>
   CAST_RULES.filter((c) => s.members[c.id].status === "glowing").length;
 
+/**
+ * The council is over once every mushroom has had its turn: each one either shared or was shut
+ * down (and a shut-down one stays silent). Mushrooms still hiding or not yet invited keep it open.
+ */
+function settle(s: Council): Council {
+  if (s.talk) return s;
+  const left = CAST_RULES.some((c) => s.members[c.id].status !== "glowing" && s.members[c.id].status !== "silenced");
+  if (left) return s;
+  return { ...s, phase: "end", endReason: glowingCount(s) === CAST_RULES.length ? "all" : "settled" };
+}
+
 export function council(s: Council, a: Action): Council {
   switch (a.type) {
     case "restart":
@@ -310,16 +320,10 @@ export function council(s: Council, a: Action): Council {
     case "tick": {
       if (s.phase !== "play") return s;
       const t = s.t + a.dt;
-      let members = s.members;
-      // Shut-down mushrooms come back to "dim" after a while: you can try to repair it.
-      for (const c of CAST_RULES) {
-        const m = members[c.id];
-        if (m.status === "silenced" && t - (m.silencedAt ?? 0) >= silentMs())
-          members = { ...members, [c.id]: { ...m, status: "dim" } };
-      }
+      // A shut-down mushroom stays silent for the rest of the council: there's no second try.
       if (!s.relaxed && t >= councilMs() + s.extraMs && !s.talk)
-        return { ...s, t, members, phase: "end", endReason: "time" };
-      return members === s.members ? { ...s, t } : { ...s, t, members };
+        return { ...s, t, phase: "end", endReason: "time" };
+      return { ...s, t };
     }
 
     case "extend":
@@ -333,17 +337,9 @@ export function council(s: Council, a: Action): Council {
     case "leave": {
       const talk = s.talk;
       if (!talk) return s;
-      // After it answered: the conversation closes, and the mushroom stays glowing.
-      if (talk.step === "answered") {
-        const next = { ...s, talk: null };
-        return glowingCount(next) === CAST_RULES.length ? { ...next, phase: "end", endReason: "all" } : next;
-      }
-      return {
-        ...s,
-        talk: null,
-        members: setMember(s, talk.id, { status: "dim" }),
-        say: {},
-      };
+      // Only after it answered: once a conversation starts, you have to answer.
+      if (talk.step !== "answered") return s;
+      return settle({ ...s, talk: null });
     }
 
     case "invite": {
@@ -355,7 +351,8 @@ export function council(s: Council, a: Action): Council {
       const loud =
         rules.voice === "quiet" && !m.interrupted
           ? shuffled(s.seed, "L1.loud", CAST_RULES).find(
-              (c) => c.voice === "loud" && s.members[c.id].status !== "glowing",
+              // (A loud one you shut down is sulking, and doesn't cut in.)
+              (c) => c.voice === "loud" && s.members[c.id].status !== "glowing" && s.members[c.id].status !== "silenced",
             )
           : undefined;
       return {
@@ -381,7 +378,7 @@ export function council(s: Council, a: Action): Council {
           say: { [talk.by]: { text: "Oh. Sure, go on.", until: s.t + SAY_MS } },
         };
       }
-      return {
+      return settle({
         ...s,
         talk: null,
         members: setMember(s, talk.id, { status: "silenced", silencedAt: s.t, firstTry: false }),
@@ -390,7 +387,7 @@ export function council(s: Council, a: Action): Council {
         points: s.points - T.l1ShutDownPenalty,
         feed: feed(s, `${loud} talked over ${who}, and ${who} went quiet.`, "bad", -T.l1ShutDownPenalty),
         say: { [talk.id]: { text: castRules(talk.id).hurt, until: s.t + SAY_MS } },
-      };
+      });
     }
 
     case "reply": {
@@ -413,7 +410,7 @@ export function council(s: Council, a: Action): Council {
           say: { [talk.id]: { text: rules.thanks, until: s.t + SAY_MS + 1500 } },
         };
       }
-      return {
+      return settle({
         ...s,
         talk: null,
         replies,
@@ -422,7 +419,7 @@ export function council(s: Council, a: Action): Council {
         points: s.points - T.l1ShutDownPenalty,
         feed: feed(s, `${rules.name} went quiet. ${r.coach}`, "bad", -T.l1ShutDownPenalty),
         say: { [talk.id]: { text: rules.hurt, until: s.t + SAY_MS } },
-      };
+      });
     }
   }
 }

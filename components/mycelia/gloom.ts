@@ -16,6 +16,8 @@ export * from "@/engine/grove/gloom";
 /** The Gloom in the browser: the engine's state, plus the moment it blasted you out (if it did). */
 export type LiveGloom = GloomState & {
   blasted: number | null;
+  /** The player has read why they were blasted out: the level ends now, as it stands. */
+  blastDone: boolean;
   /** What each poor choice since the Gloom was last at zero was told: why you were blasted out. */
   fed: string[];
   /** When the last poor choice was made (performance.now()), for the flash of rot it leaves. */
@@ -30,10 +32,10 @@ let state: LiveGloom = {
   disasters: 0,
   message: null,
   blasted: null,
+  blastDone: false,
   fed: [],
   bad: 0,
   good: 0,
-  mended: 0,
   lastBad: null,
 };
 const listeners = new Set<() => void>();
@@ -68,14 +70,13 @@ export const gloom = {
             )
           : null,
       blasted: null,
+      blastDone: false,
       fed: [],
       bad: 0,
       good: 0,
-      mended: 0,
       lastBad: null,
     }),
-  /** Unfinished business was resolved: it clears rot from the forest too. */
-  mended: () => set({ mended: (state.mended ?? 0) + 1 }),
+
   /**
    * A choice was made: bad feeds the Gloom, good shrinks it. With `T.blastAt` creatures already
    * circling, one more poor choice blasts you out: the level starts again.
@@ -92,7 +93,7 @@ export const gloom = {
           fed,
           blasted: performance.now(),
           message: say(
-            `${g.creature} blasted you out of the level! Too many poor choices piled up. The level starts again.`,
+            `${g.creature} blasted you out of the level! Too many poor choices piled up. The level is over.`,
             "bad",
           ),
         });
@@ -120,6 +121,8 @@ export const gloom = {
       return set({ fed, gloom: 0, pending: false, disaster: null, message: say(g.cleared, "good") });
     set({ fed, gloom: n });
   },
+  /** After the blast: end the level where it stands. */
+  endAfterBlast: () => set({ blastDone: true }),
   /** The world found a spot in your path: the disaster lands there. */
   strike: (x: number, z: number) => {
     if (!state.pending) return;

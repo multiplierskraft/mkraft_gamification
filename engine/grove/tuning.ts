@@ -52,7 +52,6 @@ export const TUNING_SPEC: TuningSpec[] = [
   n("Run", "blightPerMistake", 2, "Forest rot added by a poor choice, %", 0, 20),
   n("Run", "blightPerDisaster", 8, "Forest rot added by a disaster, %", 0, 40),
   n("Run", "blightHealGood", 1, "Forest rot cleared by a good choice, %", 0, 20),
-  n("Run", "blightHealMend", 6, "Forest rot cleared by resolving unfinished business, %", 0, 40),
 
   // ── Level 1 ──
   n("Level 1 · Safe Soil", "councilSeconds", 900, "Council clock, seconds", 30, 3600),
@@ -63,7 +62,7 @@ export const TUNING_SPEC: TuningSpec[] = [
   n("Level 1 · Safe Soil", "l1ShutDownPenalty", 5, "Points lost: a mushroom is shut down", -50, 100),
   n("Level 1 · Safe Soil", "searchBonus", 5, "Points per hidden mushroom found without listening", 0, 50),
   n("Level 1 · Safe Soil", "l1DimEnergy", 3, "Energy lost per shut-down", 0, 30),
-  n("Level 1 · Safe Soil", "findRadius", 6, "How close you must walk to find a hidden mushroom", 2, 15, { int: false }),
+  n("Level 1 · Safe Soil", "findRadius", 3.5, "How close you must walk to find a hidden mushroom", 2, 15, { int: false }),
 
   // ── Level 2 ──
   n("Level 2 · Signal Roots", "mishearBelow", 0.5, "Trust below which a mushroom mishears even plain words", 0, 1, { int: false }),
@@ -153,7 +152,6 @@ export type Tuning = {
   blightPerMistake: number;
   blightPerDisaster: number;
   blightHealGood: number;
-  blightHealMend: number;
   councilSeconds: number;
   silentSeconds: number;
   l1FirstTryPoints: number;

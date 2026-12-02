@@ -20,7 +20,6 @@ import { CAST_RULES, castRules, type CastId } from "./level1";
 import {
   MAX_PICKS,
   READINGS,
-  TRUE_CAUSE,
   causesFor,
   evidenceFor,
   testsLeft,
@@ -124,7 +123,7 @@ export function nextStep(s: Lab, run: Run) {
     (c) => !s.readings.includes(c.id) && run.trust[c.id] < T.shareBelow && !s.askedAll,
   ).length;
   if (s.looked.length < n)
-    return `Next: walk to a glowing marker in the hollow to look at it (${n - s.looked.length} left). The map shows the hollow.`;
+    return `Next: search the hollow and its edges for things worth a closer look (${n - s.looked.length} left). They show up once you are near.`;
   if (s.readings.length < 5)
     return guarded && guarded === 5 - s.readings.length
       ? "Next: the rest don't trust you enough to share. Use “Who has something we haven't heard?” below."
@@ -316,8 +315,6 @@ export function Board({
   onPick,
   onTestAll,
   onTest,
-  onRethink,
-  onGiveUp,
 }: {
   s: Lab;
   run: Run;
@@ -395,7 +392,7 @@ export function Board({
           </div>
           <p className="mt-1.5 max-w-2xl text-[0.86rem] leading-snug text-white/70">
             {s.phase === "pick"
-              ? "Each card lists the clues that point to it. A hypothesis with no evidence behind it is a guess. Pick up to three, then test them."
+              ? "Each card lists the clues that point to it. A hypothesis with no evidence behind it is a guess. Pick up to three, then test them. Once you start testing, your picks are final."
               : "A small test checks a hypothesis safely: if it's wrong, little is lost. A big test is bold, but a wrong one hurts the Heartwood. The right cause stops the rot."}
           </p>
 
@@ -503,32 +500,12 @@ export function Board({
                 <span className="opacity-60">(Enter)</span>
               </button>
             ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={onRethink}
-                  className="text-[0.82rem] text-white/70 hover:text-white"
-                >
-                  None of these? Choose again
-                </button>
-                <button
-                  type="button"
-                  onClick={onGiveUp}
-                  className="text-[0.82rem] text-white/50 hover:text-white"
-                >
-                  Stop testing
-                </button>
-              </>
-            )}
-          </div>
-          {s.phase === "test" &&
-            !s.tests.some((t) => t.cause === TRUE_CAUSE) &&
-            s.tests.length >= 2 && (
-              <p className="mt-2 text-[0.78rem] text-white/60">
-                Tip: if every test on your list comes back empty, the cause isn't on your list. Look
-                at the clues again.
+              <p className="text-[0.8rem] text-white/55">
+                Your hypotheses are final. If none of them is the cause, the investigation ends without it.
               </p>
             )}
+          </div>
+
         </div>
       </div>
     </div>
@@ -580,7 +557,7 @@ export function ClueMarkers({
 }
 
 /** How far off a marker still shows. */
-const MARKER_RANGE = 34;
+const MARKER_RANGE = 18;
 
 /** Inside the scene: moves each `ClueMarkers` tag over its thing. */
 export function MarkerProjector({

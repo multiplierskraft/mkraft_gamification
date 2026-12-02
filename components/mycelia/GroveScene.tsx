@@ -6,16 +6,13 @@ import { levelOf, recordMyceliaRun } from "@/lib/game/profile";
 import type { Capability } from "@/lib/game/types";
 
 import { forest, unlockOnGesture, type ThemeId } from "./audio";
-import { BackContext, RestartLevelContext } from "./back";
+import { InLevelContext, RestartLevelContext } from "./back";
 import { CAST } from "./cast";
-import { withMends } from "@/engine/grove/forest";
-
-import { mendStore } from "./business";
 import { withHeart } from "./gloom";
 import { PERK_KIND, PerkContext, perkById } from "./perks";
 import { GroveWorld, type CastView } from "./GroveWorld";
 import { FinalScreen, LevelSelect, NameStep } from "./Hub";
-import { ConfirmDialog, badgeStore } from "./ui";
+import { badgeStore } from "./ui";
 import { postStanding, refreshBoards } from "./leaderboard";
 import type { CastId } from "./level1";
 import { Level1 } from "./Level1Scene";
@@ -85,7 +82,14 @@ export default function GroveScene() {
   // The server keeps runs when it has a database; otherwise this browser does.
   const [serverOk, setServerOk] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [confirmLeave, setConfirmLeave] = useState(false);
+
+  // In a level, closing or reloading the tab asks first: the level would be lost.
+  useEffect(() => {
+    if (screen !== "level") return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [screen]);
 
   // Sound starts on the first tap or key press; the theme follows the screen.
   useEffect(() => unlockOnGesture(), []);
@@ -189,8 +193,7 @@ export default function GroveScene() {
 
   const complete = async (done: LevelOutcome) => {
     if (!run || saving) return;
-    // Unfinished business resolved during the level counts too (the server replays the same).
-    const o = withHeart(withMends(done, mendStore.get(), run));
+    const o = withHeart(done);
     if (onServer(run)) {
       // The server replays the level and decides; its run is the one that counts.
       setSaving(true);
@@ -267,35 +270,18 @@ export default function GroveScene() {
       ) : (
         <Level5 key={key} {...props} />
       );
-    // Back from inside a level: leave it for the level list, after checking.
-    const leave = () => setConfirmLeave(true);
-    // Start this level again from the beginning: a new attempt, a fresh level.
+    // A facilitator reset this level: a new attempt, a fresh level.
     const restartLevel = () => {
       abandonAttempt();
       if (onServer(run)) beginAttempt(run.id, run.level);
       setAttempt((a) => a + 1);
     };
     return (
-      <BackContext.Provider value={leave}>
+      <InLevelContext.Provider value>
         <RestartLevelContext.Provider value={restartLevel}>
           <PerkContext.Provider value={perks}>{level}</PerkContext.Provider>
         </RestartLevelContext.Provider>
-        {confirmLeave && (
-          <ConfirmDialog
-            title="Leave this level?"
-            text="You'll start it again from the beginning next time."
-            yes="Yes, leave"
-            no="No, keep playing"
-            onYes={() => {
-              setConfirmLeave(false);
-              abandonAttempt();
-              setNote(null);
-              setScreen("path");
-            }}
-            onNo={() => setConfirmLeave(false)}
-          />
-        )}
-      </BackContext.Provider>
+      </InLevelContext.Provider>
     );
   }
 

@@ -90,10 +90,9 @@ export type GloomState = {
   /** Disasters this level, cleared or not. */
   disasters: number;
   message: { key: number; text: string; tone: "bad" | "good" } | null;
-  /** Poor and good choices this level, and unfinished business resolved (for the forest's rot). */
+  /** Poor and good choices this level (for the forest's rot). */
   bad?: number;
   good?: number;
-  mended?: number;
 };
 
 /** Health this level has cost the Heartwood so far. */
@@ -121,7 +120,6 @@ export function heartOf(o: LevelOutcome, s: GloomState | null): LevelOutcome {
             bad: mine.bad ?? 0,
             good: mine.good ?? 0,
             disasters: mine.disasters + (mine.disaster ? 1 : 0),
-            mended: mine.mended ?? 0,
           }),
         }
       : o.carry,

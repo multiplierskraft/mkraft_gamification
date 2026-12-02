@@ -22,9 +22,9 @@ export const LEVEL1 = {
   spots: {
     puffball: { x: 5.5, z: 5 },
     chanterelle: { x: -5.5, z: 4 },
-    morel: { x: -12.5, z: 6.5 },
-    inkcap: { x: 11.5, z: -9.5 },
-    bracket: { x: -2.5, z: -12.5 },
+    morel: { x: -25, z: 14.5 },
+    inkcap: { x: 20, z: -16.5 },
+    bracket: { x: -14.5, z: -25 },
   } as Record<CastId, Spot>,
   hidden: ["morel", "inkcap", "bracket"] as CastId[],
   /** Why the loud ones are where they are. */
@@ -33,30 +33,58 @@ export const LEVEL1 = {
     chanterelle: "At the council circle, speaking for the east roots.",
   } as Partial<Record<CastId, string>>,
   /**
-   * Where the quiet ones can hide. Each run deals them out; in the original layout Morel has
-   * the first, Inkcap the second, Bracket the third. `{name}` is the one hiding there.
+   * Where the quiet ones can hide: out in the forest around the glade, off the paths, among the
+   * trees. Each run deals three of the six; in the original layout Morel has the first, Inkcap
+   * the second, Bracket the third. `{name}` is the one hiding there. `kind` is the cover.
    */
   hideSpots: [
     {
       id: "log",
-      x: -12.5,
-      z: 6.5,
-      post: "Behind a fallen log at the glade's edge, too shy to join.",
-      line: "You find {name} tucked behind a fallen log, watching the council from a distance.",
+      kind: "log",
+      x: -25,
+      z: 14.5,
+      post: "Behind a fallen log deep in the trees, south-west of the glade.",
+      line: "You find {name} tucked behind a fallen log, far from the council.",
     },
     {
       id: "rocks",
-      x: 11.5,
-      z: -9.5,
-      post: "Among the rocks at the glade's edge, keeping count of something.",
+      kind: "rocks",
+      x: 20,
+      z: -16.5,
+      post: "Among mossy rocks in the trees, north-east of the glade.",
       line: "You find {name} half hidden among the rocks, counting something under its breath.",
     },
     {
-      id: "heartwood",
-      x: -2.5,
-      z: -12.5,
-      post: "Behind the Heartwood, out of everyone's sight.",
-      line: "You find {name} behind the Heartwood, out of everyone's sight.",
+      id: "hollow-tree",
+      kind: "stump",
+      x: -14.5,
+      z: -25,
+      post: "Inside a hollow stump, north-west of the glade.",
+      line: "You find {name} curled up inside a hollow stump, out of everyone's sight.",
+    },
+    {
+      id: "ferns",
+      kind: "rocks",
+      x: 22.5,
+      z: 13,
+      post: "Behind a boulder among the ferns, south-east of the glade.",
+      line: "You find {name} pressed behind a boulder in the ferns.",
+    },
+    {
+      id: "stump",
+      kind: "stump",
+      x: -13,
+      z: 22.5,
+      post: "Behind an old stump, south-west of the glade.",
+      line: "You find {name} behind an old stump, hoping nobody would look this far.",
+    },
+    {
+      id: "thicket",
+      kind: "log",
+      x: 10,
+      z: 27.5,
+      post: "In a thicket off the path to the forest edge.",
+      line: "You find {name} deep in a thicket, well off the path.",
     },
   ],
 };
@@ -158,46 +186,47 @@ export const LEVEL4 = {
     chanterelle: { x: -61, z: 6 },
   } as Record<CastId, Spot>,
   /**
-   * Things in the hollow you can walk up to and look at, at their original spots. Each run
+   * Things in and around the hollow you can walk up to and look at, spread out to its edges, at
+   * their original spots. Each run
    * deals the five spots out among them (`cluesFor`).
    */
   clues: [
     {
       id: "puddle",
-      x: -51,
-      z: -1,
+      x: -50,
+      z: -13,
       title: "A sour puddle",
       text: "The water here smells sour and doesn't move at all.",
       points: ["spring"],
     },
     {
       id: "drift",
-      x: -49,
-      z: -9,
+      x: -66.5,
+      z: -0.5,
       title: "A spore drift",
       text: "Spores are piled thick on the north side of this stump, and nowhere else.",
       points: ["spring"],
     },
     {
       id: "channel",
-      x: -60,
-      z: -9,
+      x: -58.5,
+      z: 18.5,
       title: "A blocked channel",
       text: "An old water channel, filled in with stones. It runs north, toward the spring.",
       points: ["spring"],
     },
     {
       id: "stump",
-      x: -42,
-      z: 10,
+      x: -38,
+      z: 16,
       title: "A frost-split stump",
       text: "Split by frost. But the rot around it is old — older than the cold nights.",
       points: ["cold"],
     },
     {
       id: "roots",
-      x: -57,
-      z: 14,
+      x: -40.5,
+      z: -1.5,
       title: "Dry, cracked roots",
       text: "Cracked and dry, but not rotten. Dry weather hurts them; it isn't what rots them.",
       points: ["dry"],

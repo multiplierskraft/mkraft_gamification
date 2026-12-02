@@ -93,7 +93,7 @@ export type RosterRow = {
   lit?: number;
   /** The one you're dealing with now. */
   active?: boolean;
-  /** Where it stands with you this level, shown on the portrait: spoken with, not yet, or try again. */
+  /** Where it stands with you this level, shown on the portrait: spoken with, not yet, or shut down. */
   state?: "done" | "new" | "retry";
 };
 
@@ -139,9 +139,9 @@ export function Roster({ rows, row }: { rows: RosterRow[]; row?: boolean }) {
                 <span
                   className="absolute -bottom-1 -right-1 grid h-[18px] w-[18px] place-items-center rounded-full border-2 border-[#0a201d] text-[10px] font-bold text-[#0B2B2B]"
                   style={{ background: r.state === "done" ? "#7fd1a3" : r.state === "new" ? C.amber : C.coral }}
-                  aria-label={r.state === "done" ? "Spoken with" : r.state === "new" ? "Not spoken to yet" : "Try again"}
+                  aria-label={r.state === "done" ? "Spoken with" : r.state === "new" ? "Not spoken to yet" : "Shut down"}
                 >
-                  {r.state === "done" ? "✓" : r.state === "new" ? "•" : "↺"}
+                  {r.state === "done" ? "✓" : r.state === "new" ? "•" : "✕"}
                 </span>
               ) : (
                 <span

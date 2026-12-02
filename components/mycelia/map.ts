@@ -195,6 +195,7 @@ export function mulberry(seed: number) {
 /** Spots to keep free of undergrowth: Level 4's clues, and every level's cast. */
 const KEEP_CLEAR: [number, number, number][] = [
   ...LEVEL4.clues.map((c) => [c.x, c.z, 2.6] as [number, number, number]),
+  ...LEVEL1.hideSpots.map((h) => [h.x, h.z, 2.2] as [number, number, number]),
   ...[LEVEL1, LEVEL2, LEVEL3, LEVEL4, LEVEL5].flatMap((l) =>
     Object.values(l.spots).map((s) => [s.x, s.z, 1.6] as [number, number, number]),
   ),

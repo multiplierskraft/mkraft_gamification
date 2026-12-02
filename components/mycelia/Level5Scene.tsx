@@ -6,7 +6,6 @@ import { castViews, LevelEnd, standingFor, useLevel } from "./level";
 import { castRules, type CastId } from "./level1";
 import { TASKS, darkLeft, finale, level5Outcome, newFinale, taskOf, tasksDone, woke } from "./level5";
 import { LevelBar } from "./levelbar";
-import { mendStore } from "./business";
 import { forestOf, MENDS } from "@/engine/grove/forest";
 import { ElderBar, Objective, Roster, TaskPanel, TitleCard } from "./Level5Ui";
 import { LEVEL5 } from "./placements";
@@ -32,6 +31,8 @@ export function Level5({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
     state: s,
     dispatch,
     run,
+    // Blasted out by the Gloom: the level ends where it stands.
+    end: () => ({ type: "end" as const }),
     tick: (dt) => ({ type: "tick" as const, dt }),
     // A facilitator's extra time pushes the Long Dark back.
     extend: (ms) => ({ type: "extend" as const, ms }),
@@ -106,8 +107,6 @@ export function Level5({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
               level={5}
               left={darkLeft(s)}
               what="until the Long Dark arrives"
-              unfinished={TASKS.filter((t) => !s.done[t.id]).map((t) => `${t.title.toLowerCase()} (${castRules(t.at).name})`)}
-              onEnd={() => dispatch({ type: "end" })}
             />
           )}
           {s.phase === "play" && playing && !s.open && (
@@ -195,14 +194,8 @@ function finaleNotes(s: ReturnType<typeof newFinale>, run: Run) {
   if (quiet === "good")
     out.push(<>The quietest voice was finally heard: Morel saw what everyone else missed, and lit the way.</>);
   else out.push(<>Morel, the quietest voice, was never really heard tonight.</>);
-  const mended = new Set(
-    mendStore
-      .get()
-      .filter((m) => MENDS[m.thread].options.find((x) => x.id === m.option)?.quality === "good")
-      .map((m) => m.thread),
-  );
-  const left = forestOf(run).threads.filter((t) => !mended.has(t.id));
+  const left = forestOf(run).threads;
   if (left.length)
-    out.push(<>Still unfinished from earlier: {left.map((t) => MENDS[t.id].title).join("; ")}.</>);
+    out.push(<>Left undone in earlier levels: {left.map((t) => MENDS[t.id].title).join("; ")}.</>);
   return out;
 }

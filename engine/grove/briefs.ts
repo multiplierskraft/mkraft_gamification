@@ -16,9 +16,9 @@ export const BRIEFS: Record<number, Brief> = {
     skill: "Psychological safety",
     story: [
       "Today the grove meets in council. Each of the five mushrooms knows something the grove needs.",
-      "The loud ones are easy to find. The quiet ones are hiding around the edge of the glade — and will only speak if they feel safe.",
+      "The loud ones are easy to find. The quiet ones are hiding out in the forest around the glade, and will only speak if they feel safe.",
     ],
-    goal: "Find the three quiet mushrooms hiding around the glade, then get all five to share what they know.",
+    goal: "Find the three quiet mushrooms hiding in the forest around the glade, then get all five to share what they know.",
     how: [
       [
         "Move",
@@ -26,13 +26,13 @@ export const BRIEFS: Record<number, Brief> = {
       ],
       [
         "Search",
-        "Walk around the edge of the glade. Look behind logs, rocks and the tree.",
+        "Leave the glade and search the forest around it. They hide well: you have to walk right up to them.",
       ],
       ["Invite", "Walk up to a mushroom until its name lights up, then hold Space (or press and hold it)."],
       ["Reply", "Choose how you answer what it says. Keys 1–5 work too."],
       [
-        "Repair",
-        "Shut someone down and they go quiet for a while. Come back and try again.",
+        "No second chances",
+        "Once you start a conversation you have to answer. Shut someone down and they stay silent for the rest of the council.",
       ],
     ],
   },
@@ -80,7 +80,7 @@ export const BRIEFS: Record<number, Brief> = {
       ],
       [
         "3. Stay curious",
-        "Taking sides, rushing a split or walking away makes the rot jump closer and costs you time.",
+        "Taking sides, rushing a split or walking away makes the rot jump closer, and that side closes off for good: it won't tell you anything more.",
       ],
       [
         "4. Propose an accord",
@@ -99,11 +99,11 @@ export const BRIEFS: Record<number, Brief> = {
     how: [
       [
         "1. Collect evidence",
-        "Walk up to each glowing marker in the hollow to look at it, and hold Space next to each mushroom to ask what it has seen. Clues from Level 1 are already in your list.",
+        "Search the hollow and its edges: things worth a closer look show up once you are near. Hold Space next to each mushroom to ask what it has seen. Clues from Level 1 are already in your list.",
       ],
       [
         "2. Choose your hypotheses",
-        "At the clue board, pick up to three possible causes. Each card shows which of your clues point to it: pick the ones the evidence supports.",
+        "At the clue board, pick up to three possible causes. Each card shows which of your clues point to it: pick the ones the evidence supports. Once you start testing, your picks are final.",
       ],
       [
         "3. Test",

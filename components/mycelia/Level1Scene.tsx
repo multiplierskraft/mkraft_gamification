@@ -2,7 +2,9 @@ import { Sparkles } from "@react-three/drei";
 import { BRIEFS } from "@/engine/grove/briefs";
 import { SPORE_LOG } from "@/engine/grove/content";
 import { Ear } from "lucide-react";
+import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
+import * as THREE from "three";
 
 import { T } from "@/engine/grove/tuning";
 
@@ -31,7 +33,7 @@ import { HintPill, LevelBrief } from "./ui";
 
 const GLOW: Record<Status, number> = { dim: 0.05, sharing: 0.45, glowing: 1, silenced: 0 };
 /** Searching this long without a find offers to listen for the hidden ones. */
-const LISTEN_AFTER_MS = 45_000;
+const LISTEN_AFTER_MS = 120_000;
 
 /** Level 1 · Safe Soil: the grove council. */
 export function Level1({ run, onComplete }: { run: Run; onComplete: (o: LevelOutcome) => void }) {
@@ -42,6 +44,8 @@ export function Level1({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
     state: s,
     dispatch,
     run,
+    // Blasted out by the Gloom: the level ends where it stands.
+    end: () => ({ type: "end" as const }),
     // The council clock. It only runs while the council is on.
     tick: (dt) => ({ type: "tick" as const, dt }),
     // A facilitator's extra time adds to the council clock.
@@ -163,7 +167,7 @@ export function Level1({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
         if (!foundRef.current.has(id)) return "Something is hiding there. Walk closer.";
         const st = state.current.members[id].status;
         if (st === "glowing") return `${name} has already shared. Its clue is in your tray.`;
-        if (st === "silenced") return `${name} needs a moment after that. Try again soon.`;
+        if (st === "silenced") return `${name} won't speak again this council. You shut it down.`;
         return null;
       }}
       onHold={(id) => dispatch({ type: "invite", id })}
@@ -178,11 +182,6 @@ export function Level1({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
             <LevelBar
               level={1}
               left={s.relaxed ? null : councilMs() + s.extraMs - s.t}
-              unfinished={[
-                ...(unfound.length ? [`${unfound.length} mushroom${unfound.length === 1 ? "" : "s"} still hiding`] : []),
-                ...(5 - lit > 0 ? [`${5 - lit} of 5 haven't shared what they know`] : []),
-              ]}
-              onEnd={() => dispatch({ type: "end" })}
             />
           )}
           {s.phase === "play" && playing && !s.talk && (
@@ -212,7 +211,7 @@ export function Level1({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
                   text={
                     hint ??
                     (unfound.length
-                      ? "Look for drifting spores and rustling grass: something is hiding there. Walk close to find it."
+                      ? "The quiet ones are hiding out in the forest around the glade, behind logs, rocks and stumps. Walk right up to each one to look."
                       : "Walk with WASD or the arrow keys, or click the ground. Stand next to a dim mushroom until its name lights up, then hold Space.")
                   }
                 />
@@ -259,13 +258,15 @@ export function Level1({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
               title:
                 s.endReason === "all"
                   ? "The Heartwood stirs"
-                  : s.endReason === "early"
-                    ? "You moved on from the council"
-                    : "The council ran out of time",
+                  : s.endReason === "settled"
+                    ? "Not every voice was heard"
+                    : s.endReason === "early"
+                      ? "The Gloom broke up the council"
+                      : "The council ran out of time",
               line:
                 s.endReason === "all"
                   ? "Every mushroom shared what it knows. The first ring of light has woken in the Heartwood."
-                  : `${r.silent.map((c) => c.name).join(", ")} never got to share. What they know is still hidden. It follows you as unfinished business: you can go back to them in a later level.`,
+                  : `${r.silent.map((c) => c.name).join(", ")} never got to share. What they know stays hidden, and you'll miss it later.`,
               stats: [
                 ["Shared", `${r.glowing.length} of 5`],
                 ["Glowed first time", `${r.firstTry.length}`],
@@ -310,47 +311,80 @@ export function Level1({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
         return sp ? <RotPatch key={c.id} x={sp.x + 0.6} z={sp.z + 0.6} r={1.9} fresh /> : null;
       })}
       {unfound.map((id) => (
-        <Rustle key={id} at={layout.spots[id]!} />
+        <Rustle key={id} at={layout.spots[id]!} player={player} />
       ))}
     </GroveWorld>
   );
 }
 
-/** Spores drifting up where a mushroom is hiding: a clue you can see from a distance. */
-function Rustle({ at }: { at: { x: number; z: number } }) {
+/** How close you must be before the spores over a hiding place show. */
+const RUSTLE_NEAR = 9;
+
+/** Spores drifting up where a mushroom is hiding: only once you're close (from afar, nothing). */
+function Rustle({ at, player }: { at: { x: number; z: number }; player: React.RefObject<{ x: number; z: number }> }) {
+  const group = useRef<THREE.Group>(null);
+  useFrame(() => {
+    const p = player.current;
+    if (group.current && p) group.current.visible = Math.hypot(p.x - at.x, p.z - at.z) < RUSTLE_NEAR;
+  });
   return (
-    <Sparkles
-      count={18}
-      scale={[2.4, 1.6, 2.4]}
-      position={[at.x, heightAt(at.x, at.z) + 0.9, at.z]}
-      size={3.2}
-      speed={0.7}
-      color="#bfeec4"
-      opacity={0.9}
-    />
+    <group ref={group} visible={false}>
+      <Sparkles
+        count={8}
+        scale={[1.6, 1.2, 1.6]}
+        position={[at.x, heightAt(at.x, at.z) + 0.7, at.z]}
+        size={2.4}
+        speed={0.5}
+        color="#bfeec4"
+        opacity={0.6}
+      />
+    </group>
   );
 }
 
-/** A fallen log for Morel to hide behind, and a pile of rocks for Inkcap. */
+/**
+ * Cover at every hiding place in the forest (logs, rocks, hollow stumps), whether anyone hides
+ * there this run or not: you have to look behind each one. The cover sits between the spot and
+ * the glade, so from the council you can't see who's behind it.
+ */
 function HidingPlaces() {
-  const rocks: [number, number, number][] = [
-    [10.2, -8.6, 0.9],
-    [10.6, -10.8, 1.1],
-    [12.8, -8.3, 0.7],
-    [12.4, -11, 0.8],
-  ];
   return (
     <group>
-      <mesh position={[-11, 0.45, 5.6]} rotation={[0, 0.5, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[0.45, 0.55, 3.6, 10]} />
-        <meshStandardMaterial color="#3a2c1f" roughness={1} />
-      </mesh>
-      {rocks.map(([x, z, s], i) => (
-        <mesh key={i} position={[x, s * 0.45, z]} scale={s} castShadow>
-          <dodecahedronGeometry args={[0.8, 0]} />
-          <meshStandardMaterial color="#47524e" roughness={1} flatShading />
-        </mesh>
-      ))}
+      {LEVEL1.hideSpots.map((h) => {
+        const d = Math.hypot(h.x, h.z) || 1;
+        const x = h.x - (h.x / d) * 1.4;
+        const z = h.z - (h.z / d) * 1.4;
+        const y = heightAt(x, z);
+        const face = Math.atan2(h.x, h.z);
+        if (h.kind === "log")
+          return (
+            <mesh key={h.id} position={[x, y + 0.5, z]} rotation={[0, face + Math.PI / 2, Math.PI / 2]} castShadow>
+              <cylinderGeometry args={[0.55, 0.65, 3.4, 10]} />
+              <meshStandardMaterial color="#3a2c1f" roughness={1} />
+            </mesh>
+          );
+        if (h.kind === "stump")
+          return (
+            <mesh key={h.id} position={[x, y + 0.75, z]} castShadow>
+              <cylinderGeometry args={[1, 1.2, 1.5, 9, 1, true]} />
+              <meshStandardMaterial color="#4a3a2a" roughness={1} side={THREE.DoubleSide} />
+            </mesh>
+          );
+        return (
+          <group key={h.id} position={[x, y, z]}>
+            {[
+              [0, 0, 1.1],
+              [0.9, 0.4, 0.8],
+              [-0.9, 0.3, 0.9],
+            ].map(([dx, dz, sc], i) => (
+              <mesh key={i} position={[dx * Math.cos(face), sc * 0.5, dz - dx * Math.sin(face)]} scale={sc} castShadow>
+                <dodecahedronGeometry args={[0.85, 0]} />
+                <meshStandardMaterial color="#47524e" roughness={1} flatShading />
+              </mesh>
+            ))}
+          </group>
+        );
+      })}
     </group>
   );
 }

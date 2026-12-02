@@ -5,7 +5,7 @@
  * need. Ask about needs and they open up; attack, split it down the middle or walk away and
  * the rot spreads faster. An accord that meets both needs untangles the knot. Pure rules.
  */
-import type { CastId } from "./level1";
+import { castRules, type CastId } from "./level1";
 import type { LevelOutcome, Run, Shadow } from "./run";
 import { T } from "./tuning";
 import { shuffled, type Seed } from "./variation";
@@ -141,6 +141,10 @@ export type Knot = {
   promiseKept: boolean;
   feed: { key: number; text: string; tone: "good" | "bad" | "neutral"; points?: number } | null;
   say: Partial<Record<Side, string>>;
+  /** Sides you attacked, split or walked away from: they won't open up to you again. */
+  closed?: Partial<Record<Side, boolean>>;
+  /** You've asked something since this conversation began (only then can you step away). */
+  spoke?: boolean;
 };
 
 export function newKnot(run: Run): Knot {
@@ -173,7 +177,7 @@ export type KnotAction =
   | { type: "ask"; ask: Ask }
   /** `promise` is ignored: the reducer works it out (the client must not decide it). */
   | { type: "accord"; accord: AccordId; promise?: boolean }
-  /** Move on without an accord: the knot carries forward as unfinished business. */
+  /** End the level where it stands (the Gloom blasted the player out). */
   | { type: "end" };
 
 /** Time left before the rot reaches the pool, ms, at the pace it spreads now. */
@@ -206,11 +210,12 @@ export function knot(s: Knot, a: KnotAction): Knot {
       return { ...s, rot: Math.max(0, s.rot - back) };
     }
     case "talk":
-      return s.phase === "play"
-        ? { ...s, talking: a.side, say: { [a.side]: SIDES[a.side].position } }
+      return s.phase === "play" && !s.talking
+        ? { ...s, talking: a.side, spoke: false, say: { [a.side]: SIDES[a.side].position } }
         : s;
+    // Once you've said something: a conversation can't be walked out of before you answer.
     case "leave":
-      return { ...s, talking: null };
+      return s.talking && s.spoke ? { ...s, talking: null } : s;
     case "end":
       return s.phase === "play" ? { ...s, phase: "end", talking: null } : s;
     case "ask": {
@@ -218,6 +223,15 @@ export function knot(s: Knot, a: KnotAction): Knot {
       if (!side || s.phase !== "play") return s;
       const ask = ASKS.find((x) => x.id === a.ask)!;
       const shadow = { ...s.shadow, [ask.shadow]: s.shadow[ask.shadow] + 1 };
+      s = { ...s, spoke: true };
+      // Hurt once, it stays shut: no question will open it up again.
+      if (s.closed?.[side])
+        return {
+          ...s,
+          shadow,
+          say: { [side]: SIDES[side].hurt },
+          feed: fb(`${castRules(side).name} won't open up to you again.`, "neutral"),
+        };
       if (a.ask === "need") {
         if (s.revealed[side] >= 2)
           return { ...s, shadow, feed: fb("They've told you everything they need.", "neutral") };
@@ -246,6 +260,7 @@ export function knot(s: Knot, a: KnotAction): Knot {
         ...s,
         shadow,
         rot: Math.min(100, s.rot + jump(a.ask)),
+        closed: { ...s.closed, [side]: true },
         attacks: s.attacks + (a.ask === "unfair" ? 1 : 0),
         trust: { ...s.trust, [side]: Math.max(0, s.trust[side] - 0.2) },
         points: s.points - T.l3BadPenalty,
@@ -317,7 +332,7 @@ export function level3Outcome(s: Knot): LevelOutcome {
         ? "A deal, but the real needs were left out"
         : s.rot >= 100
           ? "The rot reached the pool"
-          : "You moved on before the two sides agreed",
+          : "The level ended before the two sides agreed",
     skills: { conflict: Math.max(5, Math.min(100, Math.round(skill))) },
     carry: {
       trust,

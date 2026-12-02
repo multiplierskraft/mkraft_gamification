@@ -29,7 +29,6 @@ import { BLAST_DIVE, GloomLayer, GloomToast } from "./GloomWorld";
 import { gloom } from "./gloom";
 import { ChoiceKeys } from "./hud";
 import { BlightField, RotFlash } from "./Blight";
-import { UnfinishedBusiness, useThreadOwners } from "./business";
 import { MistakeWarning } from "./levelbar";
 import { BlastOverlay, PauseOverlay } from "./ui";
 import { registerPlayer } from "./whereabouts";
@@ -288,8 +287,6 @@ export function GroveWorld({
     }, 150);
     return () => clearInterval(id);
   }, []);
-  // Mushrooms with unfinished business from an earlier level: a mark on their name tags.
-  const owed = useThreadOwners(active ? run : null);
   const nearbyRef = useRef(nearby);
   nearbyRef.current = nearby;
   live.current.heart = heart;
@@ -547,7 +544,6 @@ export function GroveWorld({
                   view={cast[c.id]}
                   post={posts?.[c.id]}
                   near={nearby === c.id && playing && !moveBlock}
-                  owed={owed.has(c.id)}
                 />
               </div>
             ))}
@@ -569,7 +565,6 @@ export function GroveWorld({
             <RegionBanner live={live} />
           </>
         )}
-        {active && !moveBlock && !focus && run && <UnfinishedBusiness run={run} />}
         {/* Always on, conversations included (where a level may set `active` off). */}
         <RotFlash />
         <GloomToast />
@@ -858,15 +853,12 @@ function CastLabel({
   view,
   post,
   near,
-  owed,
 }: {
   c: CastMember;
   view: CastView;
   post?: string;
   /** You're next to it: holding Space would start a conversation. */
   near?: boolean;
-  /** It has unfinished business with you from an earlier level. */
-  owed?: boolean;
 }) {
   if (view.hidden) return null;
   const bubble = view.bubble;
@@ -921,14 +913,9 @@ function CastLabel({
           <span className="h-2 w-2 rounded-full bg-[#F2B84B] shadow-[0_0_6px_#F2B84B]" aria-label="Not spoken to yet" />
         )}
         {!view.done && view.mark === "retry" && (
-          <RotateCcw className="h-3.5 w-3.5 text-[#E86A5A]" strokeWidth={3} aria-label="Try again" />
+          <RotateCcw className="h-3.5 w-3.5 rotate-45 text-[#E86A5A]" strokeWidth={3} aria-label="Shut down" />
         )}
         {castRules(c.id).name}
-        {owed && (
-          <span className="rounded-full bg-[#F2B84B] px-1.5 text-[11px] font-bold leading-4 text-[#0B2B2B]" title="Unfinished business">
-            !
-          </span>
-        )}
       </div>
       {!near && !view.done && view.mark && (
         <div
@@ -938,7 +925,7 @@ function CastLabel({
             color: view.mark === "new" ? "#ffd98a" : "#ffb3a8",
           }}
         >
-          {view.mark === "new" ? "Not spoken to yet" : "Try again"}
+          {view.mark === "new" ? "Not spoken to yet" : "Shut down"}
         </div>
       )}
       {near && (

@@ -3,7 +3,7 @@
  * next — who trusts you, the clues you hold, the paths you opened — and the end of the run is
  * judged on all of it. Pure rules: no React, no browser storage (see components/mycelia/run.ts).
  */
-import { emptyForest, forestOf, nextForest, type Forest, type ThreadId } from "./forest";
+import { emptyForest, forestOf, nextForest, type Forest } from "./forest";
 import { perkGrowth } from "./perks";
 import { T } from "./tuning";
 import { newSeed } from "./variation";
@@ -39,8 +39,6 @@ export type LevelOutcome = {
     gloom?: number;
     /** Rot the level added to the forest (negative: it cleared some). */
     blight?: number;
-    /** Unfinished business from earlier levels that was resolved during this one. */
-    resolved?: ThreadId[];
     /** Level 5: how each of the four calls went (did the water reach the Heartwood…). */
     finale?: Partial<Record<"water" | "flare" | "message" | "quiet", "good" | "ok" | "bad">>;
   };
@@ -81,7 +79,7 @@ export type Run = {
    * clues lie, the order answers are shown in. None (older runs): the original layout.
    */
   seed?: number | null;
-  /** What the levels left behind: Gloom that follows you, rot in the forest, unfinished business. */
+  /** What the levels left behind: Gloom that follows you, rot in the forest, what was left undone. */
   forest?: Forest;
 };
 

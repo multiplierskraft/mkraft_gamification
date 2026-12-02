@@ -5,7 +5,6 @@ import { RestartLevelContext } from "./back";
 
 import { forestOf } from "@/engine/grove/forest";
 
-import { mendStore } from "./business";
 import { T } from "@/engine/grove/tuning";
 
 import { CAST, type CastMember } from "./cast";
@@ -40,6 +39,7 @@ export function useLevel<S extends { phase: string; feed?: Feed }, A>({
   run,
   tick,
   extend,
+  end,
   wakeMs = WAKE_MS,
 }: {
   state: S;
@@ -49,6 +49,8 @@ export function useLevel<S extends { phase: string; feed?: Feed }, A>({
   tick?: (dt: number) => A;
   /** Extra time from a facilitator, for levels with a clock. */
   extend?: (ms: number) => A;
+  /** Ends the level where it stands (after the Gloom blasts the player out). */
+  end?: () => A;
   wakeMs?: number;
 }) {
   const [screen, setScreen] = useState<LevelScreen>("play");
@@ -127,6 +129,13 @@ export function useLevel<S extends { phase: string; feed?: Feed }, A>({
   useEffect(() => {
     if (blasted) record("$blast");
   }, [blasted]);
+  // Blasted out: once the player has read why, the level ends as it stands (no second try).
+  const blastDone = useSyncExternalStore(gloom.subscribe, () => gloom.get().blastDone, () => gloom.get().blastDone);
+  const endRef = useRef(end);
+  endRef.current = end;
+  useEffect(() => {
+    if (blastDone && stateRef.current.phase !== "end" && endRef.current) dispatch(endRef.current());
+  }, [blastDone, dispatch]);
 
   const ticking = !!tick && inPlay(state.phase) && !paused && !blasted;
   useEffect(() => {
@@ -145,7 +154,6 @@ export function useLevel<S extends { phase: string; feed?: Feed }, A>({
   // Creatures still circling at the end of the last level follow you in.
   useEffect(() => {
     gloom.reset(run.level, forestOf(run).gloom);
-    mendStore.reset();
     mistakeStore.reset(run.level);
     return () => {
       gloom.reset(0);
@@ -274,6 +282,6 @@ export function standingFor(level: number, run: Run): string[] {
   if (f.gloom > 0) out.push(`${f.gloom} creature${f.gloom === 1 ? "" : "s"} of the Gloom followed you here.`);
   if (f.blight > 0) out.push(`Rot covers ${f.blight}% of the forest from earlier choices. Good choices here clear it.`);
   const open = f.threads.filter((t) => t.level < level).length;
-  if (open) out.push(`${open} piece${open === 1 ? "" : "s"} of unfinished business can still be put right here: look for the “!” over a mushroom's name.`);
+  if (open) out.push(`Earlier levels left ${open} thing${open === 1 ? "" : "s"} undone. They can't be gone back to: what follows has to work without them.`);
   return out;
 }

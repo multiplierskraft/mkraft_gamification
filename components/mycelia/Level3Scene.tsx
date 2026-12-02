@@ -30,6 +30,8 @@ export function Level3({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
     state: s,
     dispatch,
     run,
+    // Blasted out by the Gloom: the level ends where it stands.
+    end: () => ({ type: "end" as const }),
     tick: (dt) => ({ type: "tick" as const, dt }),
     // A facilitator's extra time pushes the rot back.
     extend: (ms) => ({ type: "extend" as const, ms }),
@@ -98,16 +100,6 @@ export function Level3({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
                 level={3}
                 left={rotLeft(s)}
                 what="until the rot reaches the pool"
-                unfinished={
-                  full
-                    ? []
-                    : [
-                        ...(s.revealed.chanterelle < 2 ? [`Chanterelle has ${2 - s.revealed.chanterelle} need${s.revealed.chanterelle === 1 ? "" : "s"} you haven't heard`] : []),
-                        ...(s.revealed.bracket < 2 ? [`Bracket has ${2 - s.revealed.bracket} need${s.revealed.bracket === 1 ? "" : "s"} you haven't heard`] : []),
-                        "the two sides haven't agreed",
-                      ]
-                }
-                onEnd={() => dispatch({ type: "end" })}
               />
               <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-4">
                 <div className="space-y-3">
@@ -183,7 +175,7 @@ export function Level3({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
                     : "The knot is still tied",
               line:
                 o.summary +
-                (full ? "." : ". It follows you as unfinished business: you can still settle it in a later level."),
+                ".",
               stats: [
                 ["Needs found", `${s.revealed.chanterelle + s.revealed.bracket} of 4`],
                 ["Attacks", `${s.attacks}`],
@@ -222,6 +214,11 @@ export function Level3({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
 /** What to do next, said once and only while it adds something. */
 function hintFor(s: ReturnType<typeof newKnot>) {
   const spring = ACCORDS.find((a) => a.id === "spring")!;
+  const shut = (["chanterelle", "bracket"] as const).filter((x) => s.closed?.[x]);
+  if (shut.length)
+    return canAccord(s)
+      ? `${shut.map((x) => (x === "chanterelle" ? "Chanterelle" : "Bracket")).join(" and ")} closed off. Propose the best deal you can with what you know.`
+      : `${shut.map((x) => (x === "chanterelle" ? "Chanterelle" : "Bracket")).join(" and ")} closed off before sharing a need. No deal can be made now; the rot will take the pool.`;
   if (s.revealed.chanterelle === 0 && s.revealed.bracket === 0)
     return "Chanterelle holds the east bank, Bracket the west. Walk up to one and hold Space to hear its side.";
   if (accordOpen(s, spring))

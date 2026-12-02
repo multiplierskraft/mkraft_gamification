@@ -218,15 +218,9 @@ export function lab(s: Lab, a: LabAction, run: Run): Lab {
     }
     case "toTest":
       return s.phase === "pick" && s.picked.length >= 1 ? { ...s, phase: "test" } : s;
+    // Your picks are final: there's no going back to choose again.
     case "rethink":
-      // Swap out causes you've already ruled out; tests already run still count.
-      return s.phase === "test"
-        ? {
-            ...s,
-            phase: "pick",
-            picked: s.picked.filter((c) => !s.tests.some((t) => t.cause === c)),
-          }
-        : s;
+      return s;
     case "test": {
       if (s.phase !== "test" || testsLeft(s) <= 0 || s.tests.some((t) => t.cause === a.cause))
         return s;
@@ -266,7 +260,9 @@ export function lab(s: Lab, a: LabAction, run: Run): Lab {
           big ? -T.l4BigMissPenalty : -T.l4SmallMissPenalty,
         ),
       };
-      return testsLeft(next) <= 0 ? { ...next, phase: "end" } : next;
+      // Out of tests, or every pick tested and none was it: the investigation is over.
+      const allTested = next.picked.every((c) => next.tests.some((t) => t.cause === c));
+      return testsLeft(next) <= 0 || allTested ? { ...next, phase: "end" } : next;
     }
     case "giveUp":
       return s.phase === "brief" || s.phase === "end" ? s : { ...s, phase: "end" };

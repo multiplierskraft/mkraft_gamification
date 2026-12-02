@@ -34,7 +34,7 @@ describe("seeded variation", () => {
     const hides = new Set(SEEDS.map((s) => LEVEL1.hidden.map((id) => level1Layout(s).spots[id].x).join()));
     const clues = new Set(SEEDS.map((s) => cluesFor(s).map((c) => c.x).join()));
     expect(chains.size).toBeGreaterThan(10);
-    expect(hides.size).toBe(6); // every way to deal three spots to three mushrooms
+    expect(hides.size).toBeGreaterThan(20); // three of six spots, dealt to three mushrooms (120 ways)
     expect(clues.size).toBeGreaterThan(10);
   });
 

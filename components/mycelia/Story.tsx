@@ -172,8 +172,8 @@ const SLIDES: Slide[] = [
             ],
             [
               ClipboardList,
-              "If you can't finish something",
-              "You can always move on. Anything left undone, and any Gloom still around you, follows you into the next level, where you can still put it right.",
+              "No second chances",
+              "Choices can't be undone and levels can't be replayed. A level ends when it's done or its 15 minutes run out. What you leave undone, and any Gloom still around you, follows you into the next level.",
             ],
           ] as const
         ).map(([Icon, k, v]) => (

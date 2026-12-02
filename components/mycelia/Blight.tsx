@@ -37,7 +37,6 @@ export function useBlight(run: Run | null | undefined) {
         bad: g.bad ?? 0,
         good: g.good ?? 0,
         disasters: g.disasters + (g.disaster ? 1 : 0),
-        mended: g.mended ?? 0,
       })
     : 0;
   return Math.max(0, Math.min(100, base + now));

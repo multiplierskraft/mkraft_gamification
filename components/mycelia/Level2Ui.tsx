@@ -186,7 +186,6 @@ export function PhraseChoices({
   s,
   run,
   onPick,
-  onLeave,
 }: {
   s: Relay;
   run: Run;
@@ -210,7 +209,6 @@ export function PhraseChoices({
       text={`“${ECHOES[s.chain[s.hop]]?.ask || "I'm listening. What did Morel see?"}”`}
       mood="calm"
       label="How do you pass on the warning?"
-      onClose={onLeave}
     >
       {order.map((p, i) => {
         const good = p.id === "plain";

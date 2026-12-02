@@ -10,15 +10,20 @@ import { GroveWorld, type CastView } from "./GroveWorld";
 import { castViews, LevelEnd, standingFor, useLevel } from "./level";
 import { castRules, type CastId } from "./level1";
 import { ACCORDS, SIDES, accordOpen, canAccord, knot, level3Outcome, newKnot, rotLeft, type Ask, type Side } from "./level3";
-import { AccordPanel, Objective, ProposeButton, Roster, TalkPanel, TitleCard } from "./Level3Ui";
+import { AccordPanel, CheckPanel, Objective, ProposeButton, Roster, TalkPanel, TitleCard } from "./Level3Ui";
 import { LevelBar } from "./levelbar";
+import { Rustles, useHiding } from "./hiding";
 import { C } from "./palette";
 import { LEVEL3 } from "./placements";
 import type { LevelOutcome, Run } from "./run";
 import { useRecordedReducer } from "./sync";
-import { HintPill, LevelBrief, Toast } from "./ui";
+import { HintPill } from "./hud";
+import { LevelBrief, Toast } from "./ui";
 
 const POOL = new THREE.Vector3(LEVEL3.pool.x, 0.1, LEVEL3.pool.z);
+
+/** Who hides in Level 3: the two sides of the fight. */
+const HIDERS: CastId[] = ["chanterelle", "bracket"];
 
 const isSide = (id: CastId): id is Side => id === "chanterelle" || id === "bracket";
 
@@ -26,6 +31,9 @@ const isSide = (id: CastId): id is Side => id === "chanterelle" || id === "brack
 export function Level3({ run, onComplete }: { run: Run; onComplete: (o: LevelOutcome) => void }) {
   const [s, dispatch] = useRecordedReducer(knot, run, newKnot);
   const [proposing, setProposing] = useState(false);
+  // "Propose an accord": the understanding check comes first, once.
+  const [checking, setChecking] = useState(false);
+  const propose = () => (s.understood ? setProposing(true) : setChecking(true));
   const life = useLevel({
     state: s,
     dispatch,
@@ -38,12 +46,23 @@ export function Level3({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
   });
   const { playing, hint, setHint, stateRef: state } = life;
 
+  // The two sides hide on their banks of the pool until you walk up to them.
+  const hide = useHiding({
+    ids: HIDERS,
+    spots: LEVEL3.spots,
+    posts: LEVEL3.posts,
+    left: rotLeft(s),
+    on: playing && s.phase === "play" && !s.talking,
+    setHint,
+  });
   const full = s.accord === "spring";
   const cast = castViews((c) => {
     const t = isSide(c.id) ? s.trust[c.id] : run.trust[c.id];
     const side = isSide(c.id) ? c.id : null;
     const said = side ? s.say[side] : undefined;
     const v: CastView = {
+      hidden: hide.hidden(c.id),
+      cloaked: hide.hidden(c.id),
       glow: 0.08 + t * 0.85,
       turned: !!side && t < 0.25,
       tone: t >= 0.8 ? "good" : t < 0.3 ? "bad" : null,
@@ -75,13 +94,17 @@ export function Level3({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
       opened={run.level}
       spots={LEVEL3.spots}
       start={LEVEL3.start}
+      goal={hide.guide}
+      onTick={hide.tick}
       cast={cast}
       heart={heart}
       ending={life.ending(full)}
       active={playing && s.phase === "play"}
       moveBlock={s.talking ? "Step away from this conversation first." : null}
       canHold={(id) =>
-        isSide(id)
+        hide.hidden(id)
+          ? "Something is hiding there. Walk closer."
+          : isSide(id)
           ? state.current.talking
             ? "Step away from this conversation first."
             : null
@@ -106,7 +129,7 @@ export function Level3({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
                   <TitleCard s={s} />
                   <Roster s={s} run={run} />
                 </div>
-                <Objective s={s} onPropose={() => setProposing(true)} />
+                <Objective s={s} onPropose={propose} />
               </div>
               {/* In a conversation the minimap and controls hide; the objective stays right. */}
               <div
@@ -121,7 +144,7 @@ export function Level3({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
                 {/* Always in reach at the bottom too (the right column hides on small screens). */}
                 {canAccord(s) && !s.talking && (
                   <div className="w-full max-w-xs sm:hidden">
-                    <ProposeButton onClick={() => setProposing(true)} />
+                    <ProposeButton onClick={propose} />
                   </div>
                 )}
                 {s.talking ? (
@@ -130,6 +153,16 @@ export function Level3({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
                   <HintPill text={hint ?? hintFor(s)} />
                 )}
               </div>
+              {checking && !s.understood && (
+                <CheckPanel
+                  s={s}
+                  onPick={(answer) => {
+                    dispatch({ type: "understand", answer });
+                    setChecking(false);
+                    setProposing(true);
+                  }}
+                />
+              )}
               {proposing && (
                 <AccordPanel
                   s={s}
@@ -207,6 +240,7 @@ export function Level3({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
       }
     >
       <PoolAndKnot rot={s.rot} untangled={full} />
+      <Rustles unfound={hide.unfound} spots={LEVEL3.spots} player={hide.player} />
     </GroveWorld>
   );
 }

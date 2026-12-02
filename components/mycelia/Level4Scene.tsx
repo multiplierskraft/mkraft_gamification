@@ -9,9 +9,10 @@ import { heightAt } from "./map";
 import { LEVEL4, cluesFor, type FieldClue } from "./placements";
 import { GroveWorld, type CastView, type ControlRow } from "./GroveWorld";
 import { castViews, LevelEnd, standingFor, useLevel } from "./level";
-import { castRules } from "./level1";
-import { evidenceFor, lab, labLeft, level4Outcome, newLab, type Lab } from "./level4";
+import { castRules, type CastId } from "./level1";
+import { clueUnlocked, evidenceFor, lab, labLeft, level4Outcome, newLab, type Lab } from "./level4";
 import { LevelBar } from "./levelbar";
+import { Rustles, useHiding } from "./hiding";
 import {
   Board,
   ClueMarkers,
@@ -28,17 +29,22 @@ import {
 import { C } from "./palette";
 import type { LevelOutcome, Run } from "./run";
 import { useRecordedReducer } from "./sync";
-import { HintPill, LevelBrief, Toast } from "./ui";
+import { HintPill } from "./hud";
+import { LevelBrief, Toast } from "./ui";
 
 /** This level's controls card. */
 const CONTROLS: ControlRow[] = [
   [["W", "A", "S", "D"], "Move"],
   [["Click"], "Walk there"],
+  [["Shift"], "Hold while moving: nitro"],
   [["Walk up"], "Look closer"],
   [["Space"], "Hold: ask a mushroom"],
   [["1", "2"], "Choose"],
   [["Q", "E"], "Turn camera"],
 ];
+
+/** Who hides in Level 4: everyone, each in its own corner of Spore Hollow. */
+const HIDERS: CastId[] = ["morel", "inkcap", "bracket", "puffball", "chanterelle"];
 
 /** Level 4 · Spore Logic: gather information from many voices, then test small. */
 export function Level4({ run, onComplete }: { run: Run; onComplete: (o: LevelOutcome) => void }) {
@@ -63,11 +69,22 @@ export function Level4({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
   // What the detail card at the bottom shows: the last thing looked at or asked.
   const [latest, setLatest] = useState<Latest>(null);
   const markers = useRef<Record<string, HTMLDivElement | null>>({});
+  // Everyone hides at their corner of the hollow until you walk up to them.
+  const hide = useHiding({
+    ids: HIDERS,
+    spots: LEVEL4.spots,
+    posts: LEVEL4.posts,
+    left: run.relaxed ? null : labLeft(s, run.relaxed),
+    on: playing && s.phase === "gather",
+    setHint,
+  });
 
   const cast = castViews((c) => {
     const t = run.trust[c.id];
     const shared = s.readings.includes(c.id);
     const v: CastView = {
+      hidden: hide.hidden(c.id),
+      cloaked: hide.hidden(c.id),
       glow: shared ? 1 : 0.08 + t * 0.7,
       turned: t < T.shareBelow && !s.askedAll && !shared,
       tone: shared ? "good" : t < T.shareBelow && !s.askedAll ? "bad" : null,
@@ -78,6 +95,12 @@ export function Level4({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
     return v;
   });
   const evidence = evidenceFor(s, run);
+  // The compass points to a clue a mushroom just told you about (the oldest still unvisited).
+  const newClue = (() => {
+    if (s.phase !== "gather") return null;
+    const c = clues.find((x) => clueUnlocked(s, x.id) && !s.looked.includes(x.id));
+    return c ? { x: c.x, z: c.z, label: `New clue: ${c.title}` } : null;
+  })();
   const o = level4Outcome(s);
   const gathering = playing && s.phase === "gather";
 
@@ -88,10 +111,12 @@ export function Level4({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
       opened={run.level}
       spots={LEVEL4.spots}
       start={LEVEL4.start}
+      goal={hide.guide ?? newClue}
       onTick={(l) => {
+        hide.tick(l);
         if (state.current.phase !== "gather") return;
         for (const c of clues) {
-          if (state.current.looked.includes(c.id)) continue;
+          if (state.current.looked.includes(c.id) || !clueUnlocked(state.current, c.id)) continue;
           if (Math.hypot(l.player.x - c.x, l.player.z - c.z) < LEVEL4.lookRadius) {
             dispatch({ type: "look", id: c.id });
             setLatest({ kind: "field", id: c.id });
@@ -103,7 +128,9 @@ export function Level4({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
       ending={life.ending(s.found)}
       active={gathering}
       canHold={(id) =>
-        state.current.readings.includes(id)
+        hide.hidden(id)
+          ? "Something is hiding there. Walk closer."
+          : state.current.readings.includes(id)
           ? `${castRules(id).name} has already shared its reading.`
           : null
       }
@@ -146,6 +173,7 @@ export function Level4({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
                   <NextPanel
                     s={s}
                     run={run}
+                    onCollect={() => setHint(nextStep(s, run))}
                     onAskAll={() => dispatch({ type: "askAll" })}
                     onBoard={() => dispatch({ type: "toPick" })}
                   />
@@ -218,11 +246,12 @@ export function Level4({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
         </>
       }
     >
-      <FieldClues clues={clues} looked={s.looked} />
+      <FieldClues clues={clues} s={s} />
       {gathering && <MarkerProjector clues={clues} refs={markers} />}
       {s.picked.map((c, i) => (
         <Patch key={c} at={LEVEL4.patches[i]} test={s.tests.find((t) => t.cause === c)} />
       ))}
+      <Rustles unfound={hide.unfound} spots={LEVEL4.spots} player={hide.player} />
     </GroveWorld>
   );
 }
@@ -255,12 +284,41 @@ function Patch({ at, test }: { at: { x: number; z: number }; test?: { found: boo
  * The things in the hollow worth looking at. Each has its own shape, and a faint shimmer
  * until you've looked at it; then it glows.
  */
-function FieldClues({ clues, looked }: { clues: FieldClue[]; looked: string[] }) {
+function FieldClues({ clues, s }: { clues: FieldClue[]; s: Lab }) {
   return (
     <group>
-      {clues.map((c) => (
-        <FieldThing key={c.id} c={c} seen={looked.includes(c.id)} />
-      ))}
+      {clues.map((c) =>
+        // Nothing there until a mushroom points you to it.
+        clueUnlocked(s, c.id) ? <FieldThing key={c.id} c={c} seen={s.looked.includes(c.id)} /> : null,
+      )}
+    </group>
+  );
+}
+
+/** Over a clue you've been told about but not yet looked at: a pillar of light, seen from afar. */
+function Beacon() {
+  const beam = useRef<THREE.MeshBasicMaterial>(null);
+  const ring = useRef<THREE.Mesh>(null);
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime;
+    if (beam.current) beam.current.opacity = 0.22 + Math.sin(t * 3) * 0.08;
+    if (ring.current) {
+      const k = (t * 0.8) % 1;
+      ring.current.scale.setScalar(0.6 + k * 2.2);
+      (ring.current.material as THREE.MeshBasicMaterial).opacity = 0.7 * (1 - k);
+    }
+  });
+  return (
+    <group>
+      <mesh position={[0, 6, 0]}>
+        <cylinderGeometry args={[0.35, 0.9, 12, 16, 1, true]} />
+        <meshBasicMaterial ref={beam} color={C.amber} transparent opacity={0.25} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+      </mesh>
+      <mesh ref={ring} position={[0, 0.08, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[1, 1.2, 40]} />
+        <meshBasicMaterial color={C.amber} transparent opacity={0.6} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+      </mesh>
+      <pointLight position={[0, 1.5, 0]} color={C.amber} intensity={2} distance={7} decay={2} />
     </group>
   );
 }
@@ -276,6 +334,7 @@ function FieldThing({ c, seen }: { c: FieldClue; seen: boolean }) {
   });
   return (
     <group position={[c.x, y, c.z]}>
+      {!seen && <Beacon />}
       {c.id === "puddle" && (
         <mesh position={[0, 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <circleGeometry args={[1.3, 24]} />

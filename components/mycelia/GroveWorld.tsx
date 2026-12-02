@@ -32,6 +32,7 @@ import { BlightField, RotFlash } from "./Blight";
 import { MistakeWarning } from "./levelbar";
 import { BlastOverlay, PauseOverlay } from "./ui";
 import { registerPlayer } from "./whereabouts";
+import { NitroGauge, boost, resetBoost, stepBoost } from "./boost";
 
 /** The night air: fog, and the sky where it meets the trees. */
 const MIST = "#123d39";
@@ -72,7 +73,13 @@ function placeCast(spots: Spots | undefined) {
 }
 
 /** What the player is asking to do this frame. */
-type Input = { keys: Set<string>; target: { x: number; z: number } | null; turn: number };
+type Input = {
+  keys: Set<string>;
+  target: { x: number; z: number } | null;
+  turn: number;
+  /** Shift held: nitro while moving. */
+  boost: boolean;
+};
 
 type Quality = "high" | "low";
 
@@ -117,6 +124,8 @@ export type CastView = {
   bubble?: Bubble;
   /** Not found yet: no name tag, no speech. */
   hidden?: boolean;
+  /** Hidden out in the open (Levels 2–5): not drawn at all until found. */
+  cloaked?: boolean;
   /** Has something to say: a "…" over its head. */
   waiting?: boolean;
   /** Already spoken with in this level: its name tag shows a tick. */
@@ -243,7 +252,9 @@ export function GroveWorld({
     () => CAST.map((c) => ({ x: placed[c.id].x, z: placed[c.id].z, r: 0.7 })),
     [placed],
   );
-  const input = useRef<Input>({ keys: new Set(), target: null, turn: 0 });
+  const input = useRef<Input>({ keys: new Set(), target: null, turn: 0, boost: false });
+  // A full tank of nitro for every level.
+  useEffect(() => void resetBoost(), []);
   // Development only: lets a tester jump around the map from the console.
   useEffect(() => {
     if (process.env.NODE_ENV === "production") return;
@@ -337,6 +348,11 @@ export function GroveWorld({
           props.current.onHint("Walk up to a mushroom first. When its name lights up, hold Space to talk.");
         return;
       }
+      // Shift: nitro, for as long as it's held while moving.
+      if (e.key === "Shift") {
+        input.current.boost = true;
+        return;
+      }
       const k = e.key.toLowerCase();
       if (k === "q") input.current.turn = 1;
       if (k === "e") input.current.turn = -1;
@@ -354,11 +370,18 @@ export function GroveWorld({
         releaseHoldRef.current();
         return;
       }
+      if (e.key === "Shift") {
+        input.current.boost = false;
+        return;
+      }
       const k = e.key.toLowerCase();
       input.current.keys.delete(k);
       if (k === "q" || k === "e") input.current.turn = 0;
     };
-    const blur = () => input.current.keys.clear();
+    const blur = () => {
+      input.current.keys.clear();
+      input.current.boost = false;
+    };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
     window.addEventListener("blur", blur);
@@ -554,11 +577,10 @@ export function GroveWorld({
           <>
             {!focus && (
               <>
-                {minimap && (
-                  <div className="pointer-events-none absolute bottom-4 left-4 z-20 hidden md:block">
-                    <Minimap live={live} goal={goal ?? null} opened={opened} cast={cast} />
-                  </div>
-                )}
+                <div className="pointer-events-none absolute bottom-4 left-4 z-20 hidden flex-col items-start gap-2 md:flex">
+                  <NitroGauge />
+                  {minimap && <Minimap live={live} goal={goal ?? null} opened={opened} cast={cast} />}
+                </div>
                 <Controls rows={controls} />
               </>
             )}
@@ -596,6 +618,7 @@ export type ControlRow = [string[], string];
 const CONTROLS: ControlRow[] = [
   [["W", "A", "S", "D"], "Move"],
   [["Click"], "Walk there"],
+  [["Shift"], "Hold while moving: nitro"],
   [["Space"], "Hold to talk"],
   [["Q", "E"], "Turn camera"],
 ];
@@ -774,17 +797,18 @@ function CastMushroom({
     }
   });
   return (
-    <group ref={turn} position={at} rotation={[0, face, 0]}>
+    <group ref={turn} position={at} rotation={[0, face, 0]} visible={!view.cloaked}>
       <Mushroom
         look={c.look}
         glow={view.glow}
         scale={CAST_SCALE}
         onPointerDown={(e: ThreeEvent<PointerEvent>) => {
+          if (view.cloaked) return;
           e.stopPropagation();
           if (e.button !== 0) return;
           onHold();
         }}
-        onPointerOver={() => (document.body.style.cursor = "pointer")}
+        onPointerOver={() => !view.cloaked && (document.body.style.cursor = "pointer")}
         onPointerOut={() => (document.body.style.cursor = "")}
       >
         <mesh ref={ring} position={[0, 0.05, 0]} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
@@ -952,6 +976,8 @@ function Player({ live, input }: { live: React.RefObject<Live>; input: React.Ref
   const group = useRef<THREE.Group>(null);
   const gliding = useRef(0);
   const marker = useRef<THREE.Mesh>(null);
+  const flame = useRef<THREE.Group>(null);
+  const shock = useRef<THREE.Mesh>(null);
 
   useFrame(({ camera }, rawDt) => {
     const g = group.current;
@@ -982,8 +1008,10 @@ function Player({ live, input }: { live: React.RefObject<Live>; input: React.Ref
     }
     const len = Math.hypot(dx, dz);
     const moving = len > 1e-3;
+    // Nitro: Shift while moving bursts you forward; it drains, then refills.
+    const mult = stepBoost(inp.boost && moving && !l.focus, dt);
     if (moving) {
-      const step = SPEED * dt;
+      const step = SPEED * mult * dt;
       const [nx, nz] = walk(
         l.player.x,
         l.player.z,
@@ -1019,6 +1047,22 @@ function Player({ live, input }: { live: React.RefObject<Live>; input: React.Ref
       g.scale.setScalar(t < BLAST_DIVE ? 1 + 0.15 * (t / BLAST_DIVE) : Math.max(0.001, 1.15 - (t - BLAST_DIVE) * 6));
     } else if (g.scale.x !== 1) g.scale.setScalar(1);
     gliding.current = moving ? 1 : 0;
+    // The nitro flame behind you, flickering with the burst; a shock ring as it fires.
+    const lv = boost.level;
+    if (flame.current) {
+      flame.current.visible = lv > 0.03;
+      const flick = 0.85 + Math.sin(performance.now() * 0.06) * 0.15;
+      flame.current.scale.set(0.6 + lv * 0.5, 0.6 + lv * 0.5, lv * flick * 1.6);
+    }
+    if (shock.current) {
+      const since = boost.startedAt ? (performance.now() - boost.startedAt) / 1000 : 9;
+      shock.current.visible = since < 0.5;
+      if (since < 0.05) shock.current.position.set(l.player.x, l.player.y + 0.08, l.player.z);
+      if (since < 0.5) {
+        shock.current.scale.setScalar(0.6 + since * 7);
+        (shock.current.material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - since / 0.5);
+      }
+    }
     if (marker.current) {
       marker.current.visible = !!inp.target;
       if (inp.target)
@@ -1034,6 +1078,18 @@ function Player({ live, input }: { live: React.RefObject<Live>; input: React.Ref
     <>
       <group ref={group}>
         <ForestSpirit moving={gliding} />
+        {/* Nitro: two glowing cones trailing behind (the spirit faces +z), outer blue, inner white-cyan. */}
+        <group ref={flame} position={[0, 0.9, -0.45]} visible={false}>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, -0.55]}>
+            <coneGeometry args={[0.42, 1.1, 16, 1, true]} />
+            <meshBasicMaterial color="#3b82f6" transparent opacity={0.55} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+          </mesh>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, -0.4]}>
+            <coneGeometry args={[0.22, 0.8, 12, 1, true]} />
+            <meshBasicMaterial color="#a5f3fc" transparent opacity={0.9} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+          </mesh>
+          <pointLight color="#38bdf8" intensity={2.2} distance={5} decay={2} />
+        </group>
         <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <circleGeometry args={[0.55, 32]} />
           <meshBasicMaterial color={C.amber} transparent opacity={0.18} />
@@ -1055,6 +1111,11 @@ function Player({ live, input }: { live: React.RefObject<Live>; input: React.Ref
           color="#d9f7c8"
         />
       </group>
+      {/* The nitro's shock ring, on the ground where a burst fires. */}
+      <mesh ref={shock} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
+        <ringGeometry args={[0.7, 0.95, 40]} />
+        <meshBasicMaterial color="#67e8f9" transparent opacity={0} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+      </mesh>
       {/* Where a click is taking you. */}
       <mesh ref={marker} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
         <ringGeometry args={[0.35, 0.5, 32]} />
@@ -1120,11 +1181,18 @@ function FollowCamera({
         diff = Math.atan2(Math.sin(diff), Math.cos(diff));
         yaw.current += diff * (1 - Math.exp(-1.6 * dt));
       }
-      const dist = 9;
+      // Nitro pulls the camera back a little and widens the view: the rush of speed.
+      const dist = 9 + boost.level * 1.8;
       want.set(p.x - Math.sin(yaw.current) * dist, p.y + 5.2, p.z - Math.cos(yaw.current) * dist);
       // Never sink below the hills.
       want.y = Math.max(want.y, heightAt(want.x, want.z) + 1.5);
       target.set(p.x + Math.sin(l.facing) * 2, p.y + 1.1, p.z + Math.cos(l.facing) * 2);
+    }
+    const cam = camera as THREE.PerspectiveCamera;
+    const fov = 50 + (l.focus || l.ending ? 0 : boost.level * 12);
+    if (Math.abs(cam.fov - fov) > 0.01) {
+      cam.fov += (fov - cam.fov) * (1 - Math.exp(-8 * dt));
+      cam.updateProjectionMatrix();
     }
     const k = 1 - Math.exp(-3 * dt);
     camera.position.lerp(want, k);

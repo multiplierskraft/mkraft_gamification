@@ -52,6 +52,10 @@ export const TUNING_SPEC: TuningSpec[] = [
   n("Run", "blightPerMistake", 2, "Forest rot added by a poor choice, %", 0, 20),
   n("Run", "blightPerDisaster", 8, "Forest rot added by a disaster, %", 0, 40),
   n("Run", "blightHealGood", 1, "Forest rot cleared by a good choice, %", 0, 20),
+  n("Run", "hideFindRadius", 5, "Levels 2–5: how close you must walk to find a hidden mushroom", 2, 15, { int: false }),
+  n("Run", "hintBelowSeconds", 180, "Time left when the game starts pointing to mushrooms still hiding, seconds (0 = never)", 0, 3600),
+  n("Run", "nudgeFromSeconds", 300, "Time left when the clock starts ticking, seconds (0 = never)", 0, 3600),
+  n("Run", "nudgeEverySeconds", 30, "How often the ticking clock nudges you, seconds", 5, 300),
 
   // ── Level 1 ──
   n("Level 1 · Safe Soil", "councilSeconds", 900, "Council clock, seconds", 30, 3600),
@@ -152,6 +156,10 @@ export type Tuning = {
   blightPerMistake: number;
   blightPerDisaster: number;
   blightHealGood: number;
+  hideFindRadius: number;
+  hintBelowSeconds: number;
+  nudgeFromSeconds: number;
+  nudgeEverySeconds: number;
   councilSeconds: number;
   silentSeconds: number;
   l1FirstTryPoints: number;

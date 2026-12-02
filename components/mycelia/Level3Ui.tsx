@@ -23,10 +23,13 @@ import {
   SIDES,
   accordOpen,
   accordsFor,
-  askLabel,
-  asksFor,
+  askingOf,
   canAccord,
+  checkFor,
+  CHECK,
+  isGuarded,
   type Ask,
+  type CheckId,
   type Knot,
   type Side,
 } from "./level3";
@@ -48,7 +51,8 @@ type Feeling = { word: string; color: string; bar: string; mood: Mood; value: nu
 /** How one of the two sides feels: hurt, opening up, or still holding its position. */
 function sideFeeling(s: Knot, side: Side): Feeling {
   const value = s.trust[side];
-  if (isHurt(s, side)) return { word: "Hurt", color: C.coral, bar: C.coral, mood: "sad", value };
+  if (isHurt(s, side) || s.closed?.[side]) return { word: "Closed off", color: C.coral, bar: C.coral, mood: "sad", value };
+  if (s.setB?.[side]) return { word: "Bristling", color: C.coral, bar: C.amber, mood: "sad", value };
   if (s.revealed[side] >= 2)
     return { word: "Understood", color: GREEN, bar: GREEN, mood: "happy", value };
   if (s.revealed[side] === 1)
@@ -152,8 +156,9 @@ export function Objective({ s, onPropose }: { s: Knot; onPropose: () => void }) 
       <ObjectiveCard
         text="Chanterelle and Bracket both want the whole pool. Understand both sides, then settle it with an accord that works for both."
         steps={[
-          [`Hear Chanterelle's side (${s.revealed.chanterelle}/2 needs)`, s.revealed.chanterelle >= 2],
+          [`Hear Chanterelle's side (${s.revealed.chanterelle}/2 needs, the 2nd optional)`, s.revealed.chanterelle >= 1],
           [`Hear Bracket's side (${s.revealed.bracket}/2 needs)`, s.revealed.bracket >= 2],
+          ["Say what's underneath the two demands", !!s.understood],
           ["Propose an accord that meets both sides' needs", s.accord === "spring"],
         ]}
       />
@@ -187,7 +192,9 @@ export function Objective({ s, onPropose }: { s: Knot; onPropose: () => void }) 
                         ? "Never shared: it closed off after you pushed it."
                         : k === 0
                           ? "Why? Ask what it needs."
-                          : "There's more. Ask again."}
+                          : side === "chanterelle"
+                            ? "Optional: there's more under it. Ask again."
+                            : "There's more. Ask again."}
                   </NeedRow>
                 ))}
               </ul>
@@ -251,10 +258,14 @@ const ASK_LINE: Record<Ask, string> = {
 function tipFor(s: Knot, side: Side): string | null {
   const name = castRules(side).name;
   if (s.closed?.[side]) return `${name} won't open up to you again.`;
-  if (s.revealed[side] === 0 && s.trust[side] < T.guardedBelow && !s.warmed[side])
-    return `${name} doesn't trust you yet. Stay curious and patient: it may need asking twice.`;
-  if (s.revealed[side] === 0 && s.warmed[side]) return `${name} is listening now. Ask again.`;
-  if (s.revealed[side] === 1) return "That's one reason. There's usually more under a demand: ask again.";
+  if (isGuarded(s, side))
+    return `${name} doesn't trust you yet. Ask what would help it trust you: one wrong step and it closes off.`;
+  if (s.setB?.[side]) return `That didn't land. ${name} gives you one more chance: a wrong answer now closes it off for good.`;
+  if (s.revealed[side] === 0 && s.warmed[side]) return `${name} is listening now. Ask about what it needs.`;
+  if (s.revealed[side] === 1)
+    return side === "chanterelle"
+      ? "That's one reason. There may be more under it (optional), or go to Bracket."
+      : "That's one reason. There's more under this demand: ask again.";
   return null;
 }
 
@@ -273,12 +284,14 @@ export function TalkPanel({
 }) {
   const side = s.talking;
   // What you last said to this leader, shown above their answer so the exchange reads as one.
-  const [asked, setAsked] = useState<{ side: Side; ask: Ask } | null>(null);
+  const [asked, setAsked] = useState<{ side: Side; text: string } | null>(null);
   // Everything heard, or shut to you for good: the only thing left is to step away.
   const heardAll = !!side && (s.revealed[side] >= 2 || !!s.closed?.[side]);
   const shut = !!side && !!s.closed?.[side];
+  const asking = side ? askingOf(s, side) : null;
   const ask = (a: Ask) => {
-    if (side) setAsked({ side, ask: a });
+    const text = asking?.options.find((o) => o.id === a)?.text;
+    if (side && text) setAsked({ side, text });
     onAsk(a);
   };
   useEffect(() => {
@@ -288,13 +301,13 @@ export function TalkPanel({
         if (e.key === "1") onLeave();
         return;
       }
-      const a = asksFor(s.seed, side)[Number(e.key) - 1];
+      const a = asking?.options[Number(e.key) - 1];
       if (a) ask(a.id);
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [side, heardAll, onAsk, onLeave]);
+  }, [side, heardAll, onAsk, onLeave, asking?.stage, asking?.set]);
   if (!side) return null;
   const name = castRules(side).name;
   const f = sideFeeling(s, side);
@@ -304,12 +317,14 @@ export function TalkPanel({
   // Relaxed mode names what an ask will do, where the rules make it plain.
   const tag = (ask: Ask) => {
     if (!s.relaxed) return undefined;
-    if (ask !== "need") return <EffectTag good={false}>− Trust ({name}) · rot jumps</EffectTag>;
-    if (s.trust[side] < T.guardedBelow && !s.warmed[side]) return <EffectTag good>+ Trust ({name})</EffectTag>;
+    const last = asking?.stage === "trust" || asking?.set === "b";
+    if (ask !== "need")
+      return <EffectTag good={false}>{last ? `Rot jumps · ${name} closes off` : "Rot jumps · one more chance"}</EffectTag>;
+    if (asking?.stage === "trust") return <EffectTag good>+ Trust ({name})</EffectTag>;
     return <EffectTag good>+ Understanding</EffectTag>;
   };
 
-  const said = asked?.side === side ? askLabel(side, asked.ask) : null;
+  const said = asked?.side === side ? asked.text : null;
   const tip = heardAll ? null : tipFor(s, side);
   const line = shut ? SIDES[side].hurt : heardAll ? SIDES[side].heard : (s.say[side] ?? SIDES[side].position);
 
@@ -320,7 +335,15 @@ export function TalkPanel({
       mood={f.mood}
       // Once you've said something you can step away; not before.
       onClose={s.spoke || heardAll ? onLeave : undefined}
-      label={shut ? `${name} has closed off` : heardAll ? `You know what ${name} needs` : `Your question to ${name}`}
+      label={
+        shut
+          ? `${name} has closed off`
+          : heardAll
+            ? `You know what ${name} needs`
+            : asking?.stage === "trust"
+              ? `${name} is guarded. Build some trust first`
+              : (asking?.goal ?? `Your question to ${name}`)
+      }
       aside={
         <div className="mt-1.5 space-y-1 text-[0.8rem] text-white/60">
           <div>
@@ -363,13 +386,14 @@ export function TalkPanel({
           onClick={onLeave}
         />
       ) : (
-        asksFor(s.seed, side).map((a, i) => (
+        (asking?.options ?? []).map((a, i) => (
           <ChoiceCard
             row
-            key={a.id}
+            key={`${asking?.stage}-${asking?.set}-${a.id}`}
             n={i + 1}
-            title={`“${askLabel(side, a.id)}”`}
-            line={ASK_LINE[a.id]}
+            title={`“${a.text}”`}
+            // The kind of answer is named only in relaxed mode: otherwise the wording has to be judged.
+            line={s.relaxed ? ASK_LINE[a.id] : undefined}
             onClick={() => ask(a.id)}
             tag={tag(a.id)}
             tone={s.relaxed && a.id !== "need" ? "bad" : "neutral"}
@@ -455,6 +479,47 @@ export function AccordPanel({
           >
             Not yet — keep talking
           </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Before the accord: what's underneath the two demands? One try: the answer counts, then the
+ * accord opens either way. Keys 1–2 pick.
+ */
+export function CheckPanel({ s, onPick }: { s: Knot; onPick: (id: CheckId) => void }) {
+  const options = checkFor(s.seed);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const o = options[Number(e.key) - 1];
+      if (o) onPick(o.id);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [options, onPick]);
+  return (
+    <div className="pointer-events-auto absolute inset-0 z-30 grid place-items-center overflow-y-auto bg-black/55 p-4 backdrop-blur-[2px]">
+      <div
+        className={cn(panel, "animate-rise-in w-full max-w-2xl p-6")}
+        style={{ color: C.ivory, background: "rgba(8,28,26,0.94)" }}
+        role="dialog"
+      >
+        <Eyebrow>Before you propose</Eyebrow>
+        <h2 className="mt-2 text-xl font-semibold">{CHECK.prompt}</h2>
+        <p className="mt-1 text-[0.85rem] text-white/65">You get one answer. Then the accord opens.</p>
+        <div className="mt-4 grid gap-3">
+          {options.map((o, i) => (
+            <ChoiceCard
+              row
+              key={o.id}
+              n={i + 1}
+              title={o.label}
+              onClick={() => onPick(o.id)}
+              tag={s.relaxed ? <EffectTag good={o.id === "needs"}>{o.id === "needs" ? "The needs" : "The demands"}</EffectTag> : undefined}
+            />
+          ))}
         </div>
       </div>
     </div>

@@ -14,7 +14,7 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 
 import { CAST_RULES, REPLIES } from "@/engine/grove/level1";
 import { CHAIN, PHRASES } from "@/engine/grove/level2";
-import { ACCORDS, ASKS, SIDES } from "@/engine/grove/level3";
+import { ACCORDS, ASKS, CHECK, SIDES } from "@/engine/grove/level3";
 import { CAUSES, READINGS, TRUE_CAUSE } from "@/engine/grove/level4";
 import { TASKS } from "@/engine/grove/level5";
 import { newRun, type Run } from "@/engine/grove/run";
@@ -119,6 +119,18 @@ export function promptsFromCode(): Prompt[] {
         quality: a.id === "need" ? "good" : "bad",
         style: a.shadow,
         coaching: a.coach,
+      })),
+    },
+    {
+      id: "L3.check",
+      level: 3,
+      kind: "choice",
+      text: CHECK.prompt,
+      options: CHECK.options.map((o) => ({
+        id: o.id,
+        text: o.label,
+        quality: o.id === "needs" ? "good" : "bad",
+        coaching: o.coach,
       })),
     },
     {

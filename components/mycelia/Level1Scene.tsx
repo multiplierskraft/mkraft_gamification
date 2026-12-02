@@ -9,6 +9,7 @@ import * as THREE from "three";
 import { T } from "@/engine/grove/tuning";
 
 import { RotPatch } from "./Blight";
+import { useLowTimeGuide } from "./hiding";
 import { CAST } from "./cast";
 import { LevelBar } from "./levelbar";
 import { GroveWorld, type CastView } from "./GroveWorld";
@@ -29,7 +30,8 @@ import { heightAt } from "./map";
 import { LEVEL1, level1Layout } from "./placements";
 import type { LevelOutcome, Run } from "./run";
 import { record, useRecordedReducer } from "./sync";
-import { HintPill, LevelBrief } from "./ui";
+import { HintPill } from "./hud";
+import { LevelBrief } from "./ui";
 
 const GLOW: Record<Status, number> = { dim: 0.05, sharing: 0.45, glowing: 1, silenced: 0 };
 /** Searching this long without a find offers to listen for the hidden ones. */
@@ -67,6 +69,16 @@ export function Level1({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
   const player = useRef({ x: LEVEL1.start.x, z: LEVEL1.start.z });
   const unfound = LEVEL1.hidden.filter((id) => !found.has(id));
   const searched = LEVEL1.hidden.length - unfound.length - helped.current.size;
+  // Low on time with someone still hiding: the compass points the way.
+  const guide = useLowTimeGuide({
+    unfound,
+    spots: layout.spots,
+    posts: layout.posts,
+    left: s.relaxed ? null : councilMs() + s.extraMs - s.t,
+    on: s.phase === "play" && playing && !s.talk,
+    player,
+    setHint,
+  });
   const doListen = () => {
     const p = player.current;
     // The nearest one still hiding, marked roughly: you still have to look.
@@ -132,7 +144,7 @@ export function Level1({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
       opened={run.level}
       spots={layout.spots}
       start={LEVEL1.start}
-      goal={listen ? { x: listen.x, z: listen.z, label: "Something rustles here" } : null}
+      goal={listen ? { x: listen.x, z: listen.z, label: "Something rustles here" } : guide}
       onTick={(l) => {
         player.current = { x: l.player.x, z: l.player.z };
         if (state.current.phase !== "play") return;

@@ -5,6 +5,7 @@ import { T } from "@/engine/grove/tuning";
 import { cn } from "@/lib/utils";
 
 import { cue } from "./audio";
+import { devClock } from "./dev";
 import { GLOOM } from "./gloom";
 import { C } from "./palette";
 import { Modal, Primary, panel, serif } from "./ui";
@@ -33,15 +34,19 @@ export function LevelBar({
 }) {
   // The last minute: the clock turns red and pulses.
   const urgent = left !== null && left <= 60_000;
-  const low = left !== null && left <= 180_000;
+  const low = left !== null && left <= Math.max(180_000, T.nudgeFromSeconds * 1000);
   const lostAt = useTimeJump(left);
+  const nudge = useNudge(left);
+  // For the dev level picker's "time left" buttons.
+  devClock.left = left;
   return (
     <div className="pointer-events-none absolute left-1/2 top-3 z-20 flex -translate-x-1/2 items-center gap-2">
       <div
+        key={nudge?.key}
         className={cn(
           panel,
           "pointer-events-auto relative flex items-center gap-2 rounded-full px-4 py-1.5 tabular-nums",
-          urgent && "animate-pulse",
+          nudge ? "animate-clock-nudge" : urgent && "animate-pulse",
         )}
         style={{ color: urgent ? "#ffb3a8" : low ? C.amber : C.ivory, borderColor: urgent ? C.coral : undefined }}
         title={`Every level has ${Math.round(T.levelSeconds / 60)} minutes.`}
@@ -61,9 +66,39 @@ export function LevelBar({
             −{fmtClock(lostAt.ms)}
           </span>
         )}
+        {nudge && !lostAt && (
+          <span className="animate-rise-in absolute -bottom-6 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-[rgba(90,60,15,0.92)] px-2 py-0.5 text-[0.72rem] font-semibold text-[#ffe2a8]">
+            {fmtClock(nudge.at)} {what}
+          </span>
+        )}
       </div>
     </div>
   );
+}
+
+/**
+ * The clock ticking: once `T.nudgeFromSeconds` or less is left, a tick-tock and a wobble at that
+ * mark and every `T.nudgeEverySeconds` after (5:00, 4:30, 4:00…). Returns the nudge to show, for
+ * a moment. A clock that stands still (paused, relaxed) never nudges.
+ */
+function useNudge(left: number | null) {
+  const every = Math.max(5, T.nudgeEverySeconds) * 1000;
+  const on = left !== null && T.nudgeFromSeconds > 0 && left > 0 && left <= T.nudgeFromSeconds * 1000;
+  // Which 30-second step the clock is in; a new step is a new nudge.
+  const step = on ? Math.ceil(left / every) : null;
+  const [prev, setPrev] = useState<number | null>(null);
+  const [nudge, setNudge] = useState<{ key: number; at: number } | null>(null);
+  if (step !== prev) {
+    setPrev(step);
+    if (step !== null && (prev === null || step < prev)) setNudge({ key: step, at: Math.min(step * every, T.nudgeFromSeconds * 1000) });
+  }
+  useEffect(() => {
+    if (!nudge) return;
+    cue("tick");
+    const t = setTimeout(() => setNudge(null), 2200);
+    return () => clearTimeout(t);
+  }, [nudge]);
+  return nudge;
 }
 
 /** A sudden drop in time left (the rot jumped, the dark came closer): how much, for a moment. */

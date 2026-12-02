@@ -26,7 +26,8 @@ export type Cue =
   | "jump"
   | "spore"
   | "bump"
-  | "finish";
+  | "finish"
+  | "tick";
 
 type Settings = { muted: boolean; music: number; ambience: boolean; effects: boolean };
 
@@ -666,6 +667,12 @@ class ForestAudio {
       case "finish":
         [62, 66, 69, 74, 78].forEach((m, i) =>
           this.note(hz(m), at(i * 0.11), 2, { gain: 0.05, bell: true, wet: 0.7 }),
+        );
+        return;
+      case "tick":
+        // The clock nudging: four dry clock ticks, tick-tock.
+        [0, 1, 2, 3].forEach((i) =>
+          this.note(i % 2 ? 1250 : 1650, at(i * 0.5), 0.05, { gain: 0.07, attack: 0.002, type: "square" }),
         );
         return;
     }

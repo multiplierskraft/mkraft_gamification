@@ -14,7 +14,7 @@ import { castRules, type CastId } from "./level1";
 import type { Run } from "./run";
 import { mistakeStore } from "./levelbar";
 import { pauseStore, pollControl, record, recording } from "./sync";
-import { EndBanner, LevelResults, SporeLogModal } from "./ui";
+import { EndBanner, LevelResults, OutroCard, SporeLogModal } from "./ui";
 
 /**
  * What every Mycelia level shares around its own rules: the level clock, the end sequence
@@ -22,13 +22,20 @@ import { EndBanner, LevelResults, SporeLogModal } from "./ui";
  * A level supplies its reducer, its panels and its words; this supplies the rest.
  */
 
-/** After play: the camera turns to the Heartwood, then the results, then the Spore Log. */
-export type LevelScreen = "play" | "waking" | "results" | "log";
+/**
+ * After play: first the last moment stays on screen until the player continues ("outro"), then
+ * the camera turns to the Heartwood, then the results, then the Spore Log. Nothing moves on by
+ * itself: each step waits for Continue (or Enter).
+ */
+export type LevelScreen = "play" | "outro" | "waking" | "results" | "log";
+
+/** The last few things the level told the player, shown on the end card. */
+export type Recent = { text: string; tone: "good" | "bad" | "neutral" }[];
 
 /** The level is under way: past its brief, not yet over (levels name their middle phases differently). */
 const inPlay = (phase: string) => phase !== "brief" && phase !== "end";
 
-/** How long the Heartwood wakes before the results appear. */
+/** How long the Heartwood wakes before its Continue can show (capped at 2 s). */
 const WAKE_MS = 4200;
 
 type Feed = { key: number; tone: "good" | "bad" | "neutral" } | null;
@@ -55,6 +62,9 @@ export function useLevel<S extends { phase: string; feed?: Feed }, A>({
 }) {
   const [screen, setScreen] = useState<LevelScreen>("play");
   const [hint, setHint] = useState<string | null>(null);
+  // What the level said last, kept for the end card (the HUD that showed it goes away).
+  const recentRef = useRef<Recent>([]);
+  const [recent, setRecent] = useState<Recent>([]);
   // For callbacks the 3D world holds on to: always the latest state.
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -166,35 +176,38 @@ export function useLevel<S extends { phase: string; feed?: Feed }, A>({
     const f = state.feed;
     if (!f || f.key === fed.current) return;
     fed.current = f.key;
-    if (screen !== "play") return;
     const text = (f as { text?: string }).text;
+    if (text) recentRef.current = [...recentRef.current, { text, tone: f.tone }].slice(-3);
+    if (screen !== "play") return;
     gloom.choice(f.tone, text);
     if (f.tone === "bad") mistakeStore.bad(text);
   }, [state.feed, screen]);
 
-  // The end: the Heartwood stirs (or doesn't), then the results.
+  // The end: the last moment stays up until the player continues, then the Heartwood stirs (or
+  // doesn't), then the results.
   useEffect(() => {
     if (state.phase === "end" && screen === "play") {
       record("$end");
-      setScreen("waking");
+      setRecent(recentRef.current);
+      setScreen("outro");
     }
   }, [state.phase, screen]);
-  useEffect(() => {
-    if (screen !== "waking") return;
-    const id = setTimeout(() => setScreen("results"), wakeMs);
-    return () => clearTimeout(id);
-  }, [screen, wakeMs]);
 
   return {
     screen,
     /** Still playing (the brief counts as playing; the end sequence doesn't). */
     playing: screen === "play",
-    /** For the world's `ending` prop: nothing while playing, then won or lost. */
+    /** For the world's `ending` prop: nothing while playing (or reading the end card), then won or lost. */
     ending: (won: boolean) =>
-      screen === "play" ? null : won ? ("won" as const) : ("lost" as const),
+      screen === "play" || screen === "outro" ? null : won ? ("won" as const) : ("lost" as const),
     stateRef,
     hint,
     setHint,
+    recent,
+    /** How long the Heartwood plays before its Continue shows. */
+    wakeMs,
+    toWaking: () => setScreen("waking"),
+    toResults: () => setScreen("results"),
     toLog: () => setScreen("log"),
   };
 }
@@ -214,13 +227,23 @@ export function LevelEnd({
   log,
   onDone,
 }: {
-  life: Pick<LevelLife, "screen" | "toLog">;
+  life: Pick<LevelLife, "screen" | "toLog" | "toWaking" | "toResults" | "recent" | "wakeMs">;
   banner: string;
   results: Omit<ComponentProps<typeof LevelResults>, "onNext">;
   log: { question: string; help: string };
   onDone: (reflection?: string) => void;
 }) {
-  if (life.screen === "waking") return <EndBanner text={banner} />;
+  if (life.screen === "outro")
+    return (
+      <OutroCard
+        eyebrow={`Level ${results.level} · ${results.name} · ${results.won ? "complete" : "over"}`}
+        title={results.title}
+        recent={life.recent}
+        onNext={life.toWaking}
+      />
+    );
+  if (life.screen === "waking")
+    return <EndBanner text={banner} after={Math.min(2000, life.wakeMs)} onNext={life.toResults} />;
   if (life.screen === "results") {
     const g = gloom.get();
     const lost = healthLost(g);

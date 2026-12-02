@@ -174,22 +174,6 @@ export function Toast({ item }: { item: ToastItem | null }) {
   );
 }
 
-/** A hint or a warning: stays until closed, a new one replaces it, or you walk away. */
-export function HintPill({ text }: { text: string }) {
-  const [shown, close] = useStickyMessage(text ? { key: text, text } : null);
-  if (!shown) return null;
-  return (
-    <p
-      key={shown.key}
-      className="animate-fade-in pointer-events-auto flex max-w-xl items-center gap-2 rounded-full border border-white/10 bg-black/45 py-2 pl-5 pr-3 text-center text-sm backdrop-blur-md"
-      style={{ color: C.ivory }}
-    >
-      <span className="flex-1">{shown.text}</span>
-      <CloseX onClick={close} />
-    </p>
-  );
-}
-
 /** Before a level: what it's about, the goal, and how to play it. */
 export function LevelBrief({
   level,
@@ -467,15 +451,119 @@ export function LevelHud({
 }
 
 /** The short headline shown while the camera turns to the Heartwood at a level's end. */
-export function EndBanner({ text }: { text: string }) {
+export function EndBanner({ text, after, onNext }: { text: string; after: number; onNext: () => void }) {
+  // Continue shows once the camera has had time to turn to the Heartwood.
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setReady(true), after);
+    return () => clearTimeout(id);
+  }, [after]);
+  useContinueKey(ready, onNext);
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-16 flex justify-center px-4">
-      <p
-        className="animate-rise-in rounded-full border border-white/10 bg-black/45 px-6 py-3 text-center text-lg font-semibold backdrop-blur-md"
-        style={{ color: C.ivory }}
+    <>
+      <div className="pointer-events-none absolute inset-x-0 top-16 flex justify-center px-4">
+        <p
+          className="animate-rise-in rounded-full border border-white/10 bg-black/45 px-6 py-3 text-center text-lg font-semibold backdrop-blur-md"
+          style={{ color: C.ivory }}
+        >
+          {text}
+        </p>
+      </div>
+      {ready && (
+        <div className="animate-rise-in absolute inset-x-0 bottom-10 z-30 flex justify-center px-4">
+          <Primary autoFocus onClick={onNext}>
+            See how you did <span className="ml-1 opacity-60">(Enter)</span>
+          </Primary>
+        </div>
+      )}
+    </>
+  );
+}
+
+/**
+ * Enter or Space moves on once `on`, but not in the first 600 ms (a key still held from the
+ * last choice can't skip ahead). A focused button handles its own Enter, so those are left alone.
+ */
+function useContinueKey(on: boolean, onNext: () => void) {
+  useEffect(() => {
+    if (!on) return;
+    const armedAt = performance.now() + 600;
+    const key = (e: KeyboardEvent) => {
+      if (e.repeat || performance.now() < armedAt) return;
+      if (e.key !== "Enter" && e.key !== " ") return;
+      if (e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement) return;
+      e.preventDefault();
+      cue("click");
+      onNext();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [on, onNext]);
+}
+
+/**
+ * The level is over, and the last moment stays readable: the outcome in one line, the last
+ * things that happened, and Continue. Nothing moves on until the player presses it.
+ */
+export function OutroCard({
+  eyebrow,
+  title,
+  recent,
+  onNext,
+}: {
+  eyebrow: string;
+  title: string;
+  recent: { text: string; tone: "good" | "bad" | "neutral" }[];
+  onNext: () => void;
+}) {
+  // The button arms after a moment, so an Enter from the last choice can't skip the card.
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setArmed(true), 600);
+    return () => clearTimeout(id);
+  }, []);
+  useContinueKey(true, onNext);
+  const edge = { good: C.moss, bad: C.coral, neutral: "rgba(255,255,255,0.35)" };
+  return (
+    <div className="absolute inset-0 z-30 grid place-items-center overflow-y-auto bg-black/35 p-4">
+      <div
+        className={cn(panel, "animate-rise-in w-full max-w-xl p-6 sm:p-7")}
+        style={{ color: C.ivory, background: "rgba(8,28,26,0.92)" }}
+        role="dialog"
+        aria-live="polite"
       >
-        {text}
-      </p>
+        <Eyebrow>{eyebrow}</Eyebrow>
+        <h2 className="mt-2 text-2xl leading-tight" style={serif}>
+          {title}
+        </h2>
+        {recent.length > 0 && (
+          <div className="mt-4">
+            <div className="text-[0.7rem] font-semibold uppercase tracking-[0.16em] text-white/45">
+              What just happened
+            </div>
+            <ul className="mt-2 grid gap-2">
+              {recent.map((r, i) => (
+                <li
+                  key={i}
+                  className={cn(
+                    "rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-[0.92rem] leading-snug",
+                    i === recent.length - 1 ? "text-white/95" : "text-white/60",
+                  )}
+                  style={{ borderLeft: `3px solid ${edge[r.tone]}` }}
+                >
+                  {r.text}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <div className="mt-6 flex items-center justify-end gap-3">
+          <span className="text-[0.78rem] text-white/45">Take your time.</span>
+          <Primary autoFocus={armed} disabled={!armed} onClick={onNext} key={armed ? "on" : "off"}>
+            Continue <span className="ml-1 opacity-60">(Enter)</span>
+          </Primary>
+        </div>
+      </div>
     </div>
   );
 }

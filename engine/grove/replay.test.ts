@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import { council, level1Outcome, newCouncil, type Council } from "./level1";
 import { level2Outcome, newRelay, relay, type Relay } from "./level2";
-import { knot, level3Outcome, newKnot, type Knot } from "./level3";
+import { askingOf, knot, level3Outcome, newKnot, type Knot } from "./level3";
 import { lab, level4Outcome, newLab, type Lab } from "./level4";
 import { finale, level5Outcome, newFinale, type Finale } from "./level5";
 import { replayLevel, TICK_MS, type LevelEvent } from "./replay";
@@ -164,10 +164,14 @@ describe("Level 3 replay", () => {
       [3000, "ask", { ask: "need" }],
       [4000, "leave"],
       [5000, "talk", { side: "bracket" }],
-      [7000, "ask", { ask: "need" }],
+      [6000, "ask", { ask: "need" }],
+      [7000, "leave"],
+      [7500, "understand", { answer: "needs" }],
       // Spring needs Bracket's second need: blocked.
       [8000, "accord", { accord: "spring", promise: true }],
+      [8500, "talk", { side: "bracket" }],
       [9000, "ask", { ask: "need" }],
+      [9500, "leave"],
       [10_000, "accord", { accord: "spring", promise: false }],
     ];
     const client = play<Knot>(newKnot(run), (s, a) => knot(s, a as never), steps, {
@@ -178,11 +182,62 @@ describe("Level 3 replay", () => {
     same(level3Outcome(client.state), r.outcome);
     expect(r.outcome.won).toBe(true);
     expect((r.state as Knot).promiseKept).toBe(true);
-    expect(r.issues).toContain("#8 accord: no effect");
+    expect(r.issues).toContain("#10 accord: no effect");
+    expect(r.decisions.find((d) => d.promptId === "L3.check")!.chosen.quality).toBe("good");
     const accord = r.decisions.find((d) => d.promptId === "L3.accord")!;
     expect(accord.optionsShown.find((o) => o.id === "spring")!.available).toBe(true);
     // Rot grew with time.
     expect((r.state as Knot).rot).toBeGreaterThan(T.rotStart);
+  });
+});
+
+describe("Level 3 question sets", () => {
+  const start = (trust: number) => {
+    const run = runWith({ trust: { morel: 0.4, inkcap: 0.4, bracket: trust, puffball: 0.4, chanterelle: trust } });
+    return knot(knot(newKnot(run), { type: "begin" }), { type: "talk", side: "bracket" });
+  };
+  const ask = (s: Knot, a: "need" | "unfair" | "split" | "yourselves") => knot(s, { type: "ask", ask: a });
+
+  it("a wrong answer in Set A brings Set B; a wrong one in Set B closes the side", () => {
+    let s = start(0.8);
+    expect(askingOf(s, "bracket")!.set).toBe("a");
+    s = ask(s, "split");
+    expect(askingOf(s, "bracket")!.set).toBe("b");
+    expect(s.closed?.bracket).toBeFalsy();
+    expect(s.rot).toBeGreaterThan(T.rotStart);
+    s = ask(s, "unfair");
+    expect(s.closed?.bracket).toBe(true);
+    expect(askingOf(s, "bracket")).toBeNull();
+    expect(ask(s, "need").revealed.bracket).toBe(0);
+  });
+
+  it("a right answer in Set B reveals the need and the next stage starts on Set A", () => {
+    let s = ask(start(0.8), "yourselves");
+    s = ask(s, "need");
+    expect(s.revealed.bracket).toBe(1);
+    expect(askingOf(s, "bracket")).toMatchObject({ stage: 1, set: "a" });
+  });
+
+  it("a guarded side needs the trust question first, and a wrong answer there closes it", () => {
+    let s = start(0.2);
+    expect(askingOf(s, "bracket")!.stage).toBe("trust");
+    expect(ask(s, "unfair").closed?.bracket).toBe(true);
+    s = ask(s, "need");
+    expect(s.warmed.bracket).toBe(true);
+    expect(s.revealed.bracket).toBe(0);
+    expect(askingOf(s, "bracket")).toMatchObject({ stage: 0, set: "a" });
+  });
+
+  it("the accord waits for the understanding check", () => {
+    let s = ask(start(0.8), "need");
+    s = ask(s, "need");
+    s = knot(s, { type: "leave" });
+    s = knot(knot(s, { type: "talk", side: "chanterelle" }), { type: "ask", ask: "need" });
+    s = knot(s, { type: "leave" });
+    expect(knot(s, { type: "accord", accord: "spring" }).accord).toBeNull();
+    s = knot(s, { type: "understand", answer: "positions" });
+    expect(s.understood).toBe("positions");
+    expect(knot(s, { type: "accord", accord: "spring" }).accord).toBe("spring");
   });
 });
 
@@ -201,7 +256,11 @@ describe("Level 4 replay", () => {
     // Once the grove is asked, Puffball's reading has to be heard too.
     s = lab(s, { type: "askAll" }, run);
     expect(lab(s, { type: "toPick" }, run).phase).toBe("gather");
+    // The frost-split stump was Puffball's to point to: not there until now.
+    expect(s.looked).not.toContain("stump");
     s = lab(s, { type: "ask", id: "puffball" }, run);
+    expect(lab(s, { type: "toPick" }, run).phase).toBe("gather");
+    s = lab(s, { type: "look", id: "stump" }, run);
     expect(lab(s, { type: "toPick" }, run).phase).toBe("pick");
   });
 

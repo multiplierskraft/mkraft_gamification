@@ -6,6 +6,7 @@ import { castViews, LevelEnd, standingFor, useLevel } from "./level";
 import { castRules, type CastId } from "./level1";
 import { TASKS, darkLeft, finale, level5Outcome, newFinale, taskOf, tasksDone, woke } from "./level5";
 import { LevelBar } from "./levelbar";
+import { Rustles, useHiding } from "./hiding";
 import { forestOf, MENDS } from "@/engine/grove/forest";
 import { ElderBar, Objective, Roster, TaskPanel, TitleCard } from "./Level5Ui";
 import { LEVEL5 } from "./placements";
@@ -19,10 +20,14 @@ const WAKE_MS = 5200;
 const CONTROLS: ControlRow[] = [
   [["W", "A", "S", "D"], "Move"],
   [["Click"], "Walk there"],
+  [["Shift"], "Hold while moving: nitro"],
   [["Space"], "Hold: take on a task"],
   [["1", "2", "3"], "Make the call"],
   [["Q", "E"], "Turn camera"],
 ];
+
+/** Who hides in Level 5: the four with a task (Inkcap only watches for the dark). */
+const HIDERS: CastId[] = TASKS.map((t) => t.at);
 
 /** Level 5 · Heartwood Accord: everything at once, before the Long Dark arrives. */
 export function Level5({ run, onComplete }: { run: Run; onComplete: (o: LevelOutcome) => void }) {
@@ -41,11 +46,24 @@ export function Level5({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
   const { playing, hint, setHint, stateRef: state } = life;
 
   const taskAt = (id: CastId) => TASKS.find((t) => t.at === id);
+  const next = TASKS.find((t) => !s.done[t.id]);
+  // The four with a task hide at their posts until you walk up to them.
+  const hide = useHiding({
+    ids: HIDERS,
+    spots: LEVEL5.spots,
+    posts: LEVEL5.posts,
+    left: darkLeft(s),
+    on: playing && s.phase === "play" && !s.open,
+    setHint,
+    want: next?.at,
+  });
   const cast = castViews((c) => {
     const t = run.trust[c.id];
     const task = taskAt(c.id);
     const helping = s.helpers.includes(c.id);
     const v: CastView = {
+      hidden: hide.hidden(c.id),
+      cloaked: hide.hidden(c.id),
       glow: helping ? 1 : 0.08 + t * 0.7,
       tone: task && s.done[task.id] ? "good" : helping ? "good" : null,
       // The one you're with says its piece in the panel below; over its head, just "…".
@@ -71,12 +89,8 @@ export function Level5({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
       opened={run.level}
       spots={LEVEL5.spots}
       start={LEVEL5.start}
-      goal={(() => {
-        const next = TASKS.find((t) => !s.done[t.id]);
-        return next && s.phase === "play"
-          ? { ...LEVEL5.spots[next.at], label: `${next.title}: ${castRules(next.at).name}` }
-          : null;
-      })()}
+      goal={next && s.phase === "play" ? hide.near(next.at, `${next.title}: ${castRules(next.at).name}`) : null}
+      onTick={hide.tick}
       cast={cast}
       heart={0.8 + s.light * 0.4}
       ending={life.ending(won)}
@@ -84,6 +98,7 @@ export function Level5({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
       active={playing && s.phase === "play"}
       moveBlock={s.open ? "Make this call first." : null}
       canHold={(id) => {
+        if (hide.hidden(id)) return "Something is hiding there. Walk closer.";
         const task = taskAt(id);
         if (state.current.open) return "Make this call first.";
         if (!task)
@@ -178,7 +193,9 @@ export function Level5({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
           />
         </>
       }
-    />
+    >
+      <Rustles unfound={hide.unfound} spots={LEVEL5.spots} player={hide.player} />
+    </GroveWorld>
   );
 }
 

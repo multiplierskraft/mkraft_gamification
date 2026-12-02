@@ -8,6 +8,7 @@ import type { Capability } from "@/lib/game/types";
 import { forest, unlockOnGesture, type ThemeId } from "./audio";
 import { InLevelContext, RestartLevelContext } from "./back";
 import { CAST } from "./cast";
+import { DevPanel, devRun, isDevMode, isDevRun, type Carry } from "./dev";
 import { withHeart } from "./gloom";
 import { PERK_KIND, PerkContext, perkById } from "./perks";
 import { GroveWorld, type CastView } from "./GroveWorld";
@@ -82,14 +83,17 @@ export default function GroveScene() {
   // The server keeps runs when it has a database; otherwise this browser does.
   const [serverOk, setServerOk] = useState(false);
   const [saving, setSaving] = useState(false);
+  // /grove?dev=true: a level picker to jump between levels on a throwaway run.
+  const [devMode] = useState(isDevMode);
+  const dev = isDevRun(run);
 
   // In a level, closing or reloading the tab asks first: the level would be lost.
   useEffect(() => {
-    if (screen !== "level") return;
+    if (screen !== "level" || dev) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [screen]);
+  }, [screen, dev]);
 
   // Sound starts on the first tap or key press; the theme follows the screen.
   useEffect(() => unlockOnGesture(), []);
@@ -148,7 +152,7 @@ export default function GroveScene() {
 
   // Back from a Spore Sprint break: +5 Growth, once per run.
   useEffect(() => {
-    if (screen !== "path" || !run || run.growthBonus) return;
+    if (screen !== "path" || !run || run.growthBonus || isDevRun(run)) return;
     const g = claimSprintGrowth();
     if (!g) return;
     const next = { ...run, growthBonus: g };
@@ -178,14 +182,17 @@ export default function GroveScene() {
   const setRelaxed = (relaxed: boolean) => {
     if (!run) return;
     const next = { ...run, relaxed };
-    saveRun(next);
+    if (!isDevRun(next)) saveRun(next);
     setRun(next);
     if (onServer(run)) void serverRuns.setRelaxed(run.id, relaxed).catch(() => {});
   };
 
   const finish = (next: Run, o: LevelOutcome, note: string | null) => {
-    saveRun(next);
-    recordLevel(next, o);
+    // A dev run lives in this tab only: no save, no profile entry.
+    if (!isDevRun(next)) {
+      saveRun(next);
+      recordLevel(next, o);
+    }
     setRun(next);
     setNote(note);
     setScreen(next.level > 5 ? "final" : "path");
@@ -216,7 +223,7 @@ export default function GroveScene() {
     }
     const next = applyOutcome(run, o);
     // The leaderboard moves after every level, not only at the end.
-    void postStanding(next);
+    if (!isDevRun(next)) void postStanding(next);
     finish(next, o, null);
   };
 
@@ -230,7 +237,7 @@ export default function GroveScene() {
         perks: [...(r.perks ?? []), id],
         energy: Math.min(100, r.energy + PERK_KIND[perk.kind].energy),
       };
-      saveRun(next);
+      if (!isDevRun(next)) saveRun(next);
       if (onServer(r)) void serverRuns.perk(r.id, id).catch(() => {});
       return next;
     });
@@ -254,6 +261,19 @@ export default function GroveScene() {
     setNote(null);
     setScreen("name");
   };
+
+  /** Dev: start `level` now on a throwaway run (a real level in progress is abandoned). */
+  const devJump = (level: number, carry: Carry) => {
+    abandonAttempt();
+    badgeStore.clear();
+    setRun(devRun(level, carry, run?.relaxed ?? false));
+    setNote(null);
+    setAttempt((a) => a + 1);
+    setScreen("level");
+  };
+  const devPanel = devMode && screen !== "loading" && (
+    <DevPanel run={run} inLevel={screen === "level"} onJump={devJump} onExit={() => window.location.reload()} />
+  );
 
   if (screen === "level" && run) {
     const props = { run, onComplete: complete };
@@ -281,6 +301,7 @@ export default function GroveScene() {
         <RestartLevelContext.Provider value={restartLevel}>
           <PerkContext.Provider value={perks}>{level}</PerkContext.Provider>
         </RestartLevelContext.Provider>
+        {devPanel}
       </InLevelContext.Provider>
     );
   }
@@ -329,6 +350,7 @@ export default function GroveScene() {
             />
           )}
           {screen === "final" && run && <FinalScreen run={run} onReplay={playAgain} />}
+          {devPanel}
         </>
       }
     />

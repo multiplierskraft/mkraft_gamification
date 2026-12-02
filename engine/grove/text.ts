@@ -17,7 +17,7 @@ import { MENDS } from "./forest";
 import { DISASTER_NAME, GLOOM } from "./gloom";
 import { CAST_RULES, REPLIES } from "./level1";
 import { ECHOES, PHRASES } from "./level2";
-import { ACCORDS, ASKS, SIDES } from "./level3";
+import { ACCORDS, ASKS, CHECK, SIDES, TRUST_COACH } from "./level3";
 import { CAUSES, READINGS } from "./level4";
 import { MEMORY, TASKS } from "./level5";
 import { LEVEL_NAMES } from "./levelNames";
@@ -41,6 +41,8 @@ const ROOTS: Record<string, unknown> = {
   ECHOES,
   ASKS,
   SIDES,
+  TRUST_COACH,
+  CHECK,
   ACCORDS,
   CAUSES,
   READINGS,

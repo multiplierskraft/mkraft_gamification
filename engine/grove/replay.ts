@@ -46,8 +46,9 @@ import {
   SIDES,
   accordOpen,
   accordsFor,
-  askLabel,
-  asksFor,
+  askingOf,
+  CHECK,
+  checkFor,
   knot,
   level3Outcome,
   newKnot,
@@ -412,6 +413,10 @@ const L3: Machine<Knot, KnotAction> = {
         const ask = oneOf(p.ask, ASKS.map((x) => x.id));
         return ask && { type: "ask", ask };
       }
+      case "understand": {
+        const answer = oneOf(p.answer, CHECK.options.map((x) => x.id));
+        return answer && { type: "understand", answer };
+      }
       case "accord": {
         const accord = oneOf(p.accord, ACCORDS.map((x) => x.id));
         // The reducer works out `promise` itself.
@@ -426,18 +431,21 @@ const L3: Machine<Knot, KnotAction> = {
       const side = before.talking;
       const ask = ASKS.find((x) => x.id === a.ask)!;
       const q = (id: Ask): Quality => (id === "need" ? "good" : "bad");
+      // What was on screen: the guarded opening, or a stage's Set A or B.
+      const asking = askingOf(before, side);
+      const shown = asking?.options ?? [];
       return {
         promptId: "L3.ask",
         prompt: `${nameOf(side)}: “${before.say[side] ?? SIDES[side].position}”`,
         speaker: side,
-        optionsShown: asksFor(before.seed, side).map((x) => ({
+        optionsShown: shown.map((x) => ({
           id: x.id,
-          text: askLabel(side, x.id),
+          text: x.text,
           quality: q(x.id),
         })),
         chosen: {
           id: ask.id,
-          text: askLabel(side, ask.id),
+          text: shown.find((x) => x.id === ask.id)?.text ?? ask.label,
           quality: toneQuality(after.feed),
           style: ask.shadow,
         },
@@ -446,12 +454,37 @@ const L3: Machine<Knot, KnotAction> = {
           side,
           trustBefore: before.trust[side],
           needsRevealedBefore: before.revealed[side],
+          stage: asking ? (asking.stage === "trust" ? "guarded opening" : `need ${asking.stage + 1}`) : null,
+          set: asking?.set ?? null,
+          goal: asking?.goal ?? null,
+          closedNow: !before.closed?.[side] && !!after.closed?.[side],
           needRevealed:
             after.revealed[side] > before.revealed[side]
               ? SIDES[side].needs[before.revealed[side]]
               : null,
           rotBefore: Math.round(before.rot * 10) / 10,
         },
+      };
+    }
+    if (a.type === "understand" && after.understood && !before.understood) {
+      const chosen = CHECK.options.find((x) => x.id === a.answer)!;
+      return {
+        promptId: "L3.check",
+        prompt: CHECK.prompt,
+        speaker: null,
+        optionsShown: checkFor(before.seed).map((x) => ({
+          id: x.id,
+          text: x.label,
+          quality: x.id === "needs" ? "good" : "bad",
+        })),
+        chosen: {
+          id: chosen.id,
+          text: chosen.label,
+          quality: chosen.id === "needs" ? "good" : "bad",
+          style: styleOf(before.shadow, after.shadow),
+        },
+        coaching: chosen.coach,
+        context: { needsHeard: { ...before.revealed } },
       };
     }
     if (a.type === "accord" && after.accord) {

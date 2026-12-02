@@ -21,6 +21,7 @@ import {
   MAX_PICKS,
   READINGS,
   causesFor,
+  clueUnlocked,
   cluesLeft,
   evidenceFor,
   testsLeft,
@@ -107,7 +108,7 @@ export function Objective({ s }: { s: Lab }) {
       text="Find what is really causing the rot: collect evidence, choose what you think the cause is, then test it."
       steps={[
         [
-          `1. Collect evidence: ${s.looked.length}/${n} markers, ${s.readings.length}/5 mushrooms`,
+          `1. Collect evidence: ${s.readings.length}/5 mushrooms, ${s.looked.length}/${n} clues in the hollow`,
           s.looked.length === n && s.readings.length === 5,
         ],
         ["2. Choose your hypotheses at the clue board", s.picked.length > 0 || s.tests.length > 0],
@@ -123,12 +124,13 @@ export function nextStep(s: Lab, run: Run) {
   const guarded = CAST_RULES.filter(
     (c) => !s.readings.includes(c.id) && run.trust[c.id] < T.shareBelow && !s.askedAll,
   ).length;
-  if (s.looked.length < n)
-    return `Next: search the hollow and its edges for things worth a closer look (${n - s.looked.length} left). They show up once you are near.`;
+  const waiting = LEVEL4.clues.filter((c) => clueUnlocked(s, c.id) && !s.looked.includes(c.id));
+  if (waiting.length)
+    return `Next: go and look at ${waiting.map((c) => c.title.toLowerCase()).join(", ")}. A mushroom pointed you there: it's lit up in the hollow, and the compass points the way.`;
   if (s.readings.length < 5)
     return guarded && guarded === 5 - s.readings.length
       ? "Next: the rest don't trust you enough to share. Ask the whole grove (option 1 below) to hear them."
-      : `Next: walk to a mushroom and hold it to ask what it saw (${5 - s.readings.length} left).`;
+      : `Next: find a mushroom and hold Space to ask what it saw (${5 - s.readings.length} left). Each one points you to a clue in the hollow.`;
   return "Next: you have all the evidence. Go to the clue board and choose what you think the cause is.";
 }
 
@@ -159,7 +161,14 @@ export function CluesCard({ s, run }: { s: Lab; run: Run }) {
         <Group title="In the hollow">
           {LEVEL4.clues.map((c) => {
             const seen = s.looked.includes(c.id);
-            return <ClueLine key={c.id} done={seen} title={seen ? c.title : "Something strange"} />;
+            const known = clueUnlocked(s, c.id);
+            return (
+              <ClueLine
+                key={c.id}
+                done={seen}
+                title={seen ? c.title : known ? `${c.title}: go and look` : "Ask a mushroom to find out"}
+              />
+            );
           })}
         </Group>
       </div>
@@ -259,23 +268,28 @@ export function DetailCard({ s, run, latest }: { s: Lab; run: Run; latest: Lates
 }
 
 /**
- * Bottom, while searching. First collect every clue (asking the whole grove if the guarded
- * ones won't share), and only then go to the clue board: the board is shut until then, and
- * there is no coming back from it. Keys 1–2.
+ * Bottom, while searching: the two steps in order. 1: collect every clue (each mushroom, then
+ * the thing in the hollow it points you to); 2: the clue board, shut until step 1 is done, with
+ * no coming back. Asking the whole grove (for mushrooms that won't share) sits under step 1.
+ * Keys 1–3. These cards stay on screen while you walk, so the arrow keys keep walking.
  */
 export function NextPanel({
   s,
   run,
+  onCollect,
   onAskAll,
   onBoard,
 }: {
   s: Lab;
   run: Run;
+  /** Step 1 pressed: say what to collect next. */
+  onCollect: () => void;
   onAskAll: () => void;
   onBoard: () => void;
 }) {
-  const n = LEVEL4.clues.length;
   const left = cluesLeft(s, run);
+  const open = LEVEL4.clues.filter((c) => clueUnlocked(s, c.id));
+  const found = open.filter((c) => s.looked.includes(c.id)).length;
   // Mushrooms that won't share until the whole grove is asked.
   const guarded = s.askedAll
     ? 0
@@ -283,42 +297,60 @@ export function NextPanel({
   const canAsk = guarded > 0;
   const on = useMemo(
     () => (e: KeyboardEvent) => {
-      if (e.key === "1" && canAsk) onAskAll();
+      if (e.key === "1") onCollect();
       if (e.key === "2" && left.ready) onBoard();
+      if (e.key === "3" && canAsk) onAskAll();
     },
-    [canAsk, left.ready, onAskAll, onBoard],
+    [canAsk, left.ready, onAskAll, onBoard, onCollect],
   );
   useKeys(on);
-  const progress = `${s.looked.length}/${n} markers · ${s.readings.length}/5 mushrooms`;
+  const progress = `${s.readings.length}/5 mushrooms · ${found}/${open.length} clues they pointed to`;
   return (
     <div className="pointer-events-auto">
       <div className="mb-2 text-lg" style={{ ...serif, color: C.ivory }}>
         What next?
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-2">
+          <ChoiceCard
+            passive
+            title={left.ready ? "1. Clues collected" : "1. Collect clues"}
+            line={
+              left.ready
+                ? `${progress}. You have everything you can get.`
+                : `${progress}. Talk to each mushroom: it points you to a clue in the hollow, which lights up on the map.`
+            }
+            tone={left.ready ? "good" : "neutral"}
+            picked={!left.ready}
+            onClick={onCollect}
+            tag={<KeyTag n={1} />}
+          />
+          {canAsk && (
+            <button
+              type="button"
+              onClick={onAskAll}
+              className="pointer-events-auto flex w-full items-center gap-2 rounded-xl border border-white/15 bg-black/30 px-3 py-1.5 text-left text-[0.8rem] text-white/80 hover:border-[#F2B84B]/70"
+            >
+              <kbd className="rounded border border-white/25 px-1.5 text-[0.7rem]">3</kbd>
+              <span className="flex-1">
+                {guarded} won&apos;t share. Ask the whole grove “Who has something we haven&apos;t heard?”
+              </span>
+              <span className="shrink-0 text-[0.72rem]" style={{ color: C.amber }}>
+                costs 1 test
+              </span>
+            </button>
+          )}
+        </div>
         <ChoiceCard
-          title={left.ready && !canAsk ? "1. Clues collected" : "1. Collect clues"}
-          line={
-            left.ready && !canAsk
-              ? `${progress}. You have everything you can get.`
-              : left.ready
-                ? `${progress}. ${guarded} won't share. Ask the whole grove “Who has something we haven't heard?” (costs one test), or go to the board without them.`
-                : canAsk
-                  ? `${progress}. Search the hollow and hold mushrooms. ${guarded} won't share unless you ask the whole grove (costs one test).`
-                  : `${progress}. Search the hollow and hold each mushroom to hear what it saw.`
-          }
-          tone={left.ready && !canAsk ? "good" : "neutral"}
-          disabled={!canAsk}
-          onClick={onAskAll}
-          tag={canAsk ? (run.relaxed ? <EffectTag good>+ Every voice · − 1 test</EffectTag> : <KeyTag n={1} />) : undefined}
-        />
-        <ChoiceCard
+          passive
           title="2. Go to the clue board"
           line={
             left.ready
               ? "Choose what you think the cause is (up to three), then test. There's no coming back."
-              : `Opens once every clue is collected (${left.markers + left.voices} left).`
+              : `Opens once step 1 is done (${left.markers + left.voices} left).`
           }
+          tone={left.ready ? "good" : "neutral"}
+          picked={left.ready}
           disabled={!left.ready}
           onClick={onBoard}
           tag={left.ready ? <KeyTag n={2} /> : undefined}
@@ -550,27 +582,34 @@ export function ClueMarkers({
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
       {LEVEL4.clues.map((c) => {
         const seen = s.looked.includes(c.id);
+        // Not pointed to yet: nothing there to see.
+        if (!clueUnlocked(s, c.id)) return null;
         return (
           <div
             key={c.id}
             ref={(el) => void (refs.current![c.id] = el)}
+            data-new={String(!seen)}
             className="absolute left-0 top-0"
             style={{ visibility: "hidden" }}
           >
             <div
-              className="flex w-max items-center gap-1.5 rounded-full border px-3 py-1 text-[0.8rem] backdrop-blur-sm"
+              className={cn(
+                "flex w-max items-center gap-1.5 rounded-full border px-3 py-1 text-[0.8rem] backdrop-blur-sm",
+                !seen && "animate-pulse shadow-[0_0_22px_rgba(242,184,75,0.65)]",
+              )}
               style={{
-                color: C.ivory,
-                borderColor: seen ? "#7fd1a3" : "rgba(247,243,232,0.35)",
-                background: "rgba(10,32,29,0.78)",
+                color: seen ? C.ivory : "#0B2B2B",
+                borderColor: seen ? "#7fd1a3" : C.amber,
+                background: seen ? "rgba(10,32,29,0.78)" : C.amber,
+                fontWeight: seen ? undefined : 700,
               }}
             >
               {seen ? (
                 <Check className="h-3.5 w-3.5" style={{ color: "#7fd1a3" }} strokeWidth={3} />
               ) : (
-                <Search className="h-3.5 w-3.5" style={{ color: C.amber }} />
+                <Search className="h-3.5 w-3.5" />
               )}
-              {c.title}
+              {seen ? c.title : `New clue: ${c.title}`}
             </div>
           </div>
         );
@@ -581,6 +620,7 @@ export function ClueMarkers({
 
 /** How far off a marker still shows. */
 const MARKER_RANGE = 18;
+const NEW_RANGE = 70;
 
 /** Inside the scene: moves each `ClueMarkers` tag over its thing. */
 export function MarkerProjector({
@@ -596,7 +636,8 @@ export function MarkerProjector({
       const el = refs.current?.[c.id];
       if (!el) continue;
       v.set(c.x, heightAt(c.x, c.z) + 2.2, c.z);
-      const far = camera.position.distanceTo(v) > MARKER_RANGE;
+      // A new clue (pointed to, not yet looked at) shows from much further off.
+      const far = camera.position.distanceTo(v) > (el.dataset.new === "true" ? NEW_RANGE : MARKER_RANGE);
       v.project(camera);
       if (far || v.z > 1) {
         el.style.visibility = "hidden";

@@ -6,6 +6,7 @@ import {
   ChoiceCard,
   Dialogue,
   EffectTag,
+  HintPill,
   LevelTitle,
   Objective as ObjectiveCard,
   Roster as TeamRoster,
@@ -167,6 +168,8 @@ function elderLine(s: Finale): string {
 
 /** Bottom, between tasks: the Elder, and any hint from the world. */
 export function ElderBar({ s, hint }: { s: Finale; hint: string | null }) {
+  // A hint (a find, a refusal, time running out) is said in the Elder's voice on its own.
+  if (hint) return <HintPill text={hint} />;
   return (
     <Speaker who="elder" text={elderLine(s)}>
       <p className="mt-1 text-[0.82rem] text-white/55">

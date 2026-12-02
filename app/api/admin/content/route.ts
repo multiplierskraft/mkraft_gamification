@@ -17,7 +17,9 @@ import { contentFor } from "@/server/grove/texts";
 export const GET = adminHandler(async () => {
   const c = await contentFor(null);
   const defaults = defaultTexts();
-  const texts = { ...defaults, ...(c?.texts ?? {}) };
+  // Words for keys the game no longer has (renamed or removed) are left out.
+  const kept = Object.entries(c?.texts ?? {}).filter(([k]) => k in defaults);
+  const texts = { ...defaults, ...Object.fromEntries(kept) };
   const tuning = c?.tuning ?? defaultTuning();
   return json({
     version: c?.version ?? null,

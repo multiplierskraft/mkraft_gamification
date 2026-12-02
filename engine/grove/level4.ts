@@ -63,6 +63,22 @@ export const READINGS: Record<CastId, { text: string; points: CauseId[] }> = {
   chanterelle: { text: "The east roots are dry, but they aren't rotten.", points: [] },
 };
 
+/**
+ * Which mushroom points you to each thing in the hollow. A thing only shows (and can be looked
+ * at) once that mushroom has shared its reading.
+ */
+export const CLUE_FROM: Record<string, CastId> = {
+  puddle: "morel",
+  drift: "inkcap",
+  channel: "bracket",
+  stump: "puffball",
+  roots: "chanterelle",
+};
+
+/** This mushroom has told you about this thing: it shows in the hollow now. */
+export const clueUnlocked = (s: Pick<Lab, "readings">, id: string) =>
+  !CLUE_FROM[id] || s.readings.includes(CLUE_FROM[id]);
+
 /** Level 1 clues, and which causes they point to. */
 export const CLUE_POINTS: Record<CastId, CauseId[]> = {
   morel: ["spring"],
@@ -152,11 +168,18 @@ const fb = (text: string, tone: "good" | "bad" | "neutral", points?: number) => 
  * stays shut until both are zero: collect first, then decide.
  */
 export function cluesLeft(s: Lab, run: Run) {
-  const markers = LEVEL4.clues.filter((c) => !s.looked.includes(c.id)).length;
+  // Only things a mushroom has pointed you to count: the rest aren't there to find yet.
+  const markers = LEVEL4.clues.filter((c) => clueUnlocked(s, c.id) && !s.looked.includes(c.id)).length;
   const voices = CAST_RULES.filter(
     (c) => !s.readings.includes(c.id) && (s.askedAll || run.trust[c.id] >= T.shareBelow),
   ).length;
   return { markers, voices, ready: markers === 0 && voices === 0 };
+}
+
+/** ", and pointed you to a sour puddle": the thing in the hollow a mushroom's reading leads to. */
+function pointer(id: CastId) {
+  const c = LEVEL4.clues.find((x) => CLUE_FROM[x.id] === id);
+  return c ? `, and pointed you to ${c.title.toLowerCase()} (marked in the hollow)` : "";
 }
 
 export const testsLeft = (s: Lab) => T.testBudget - s.tests.length - (s.askedAll ? 1 : 0);
@@ -193,14 +216,15 @@ export function lab(s: Lab, a: LabAction, run: Run): Lab {
         shadow: { ...s.shadow, collaborate: s.shadow.collaborate + 1 },
         say: { [a.id]: READINGS[a.id].text },
         feed: fb(
-          `${name} shared a reading. More information, from more voices, makes a better guess.`,
+          `${name} shared a reading${pointer(a.id)}. More information, from more voices, makes a better guess.`,
           "good",
           T.l4ReadingPoints,
         ),
       };
     }
     case "look": {
-      if (s.phase !== "gather" || s.looked.includes(a.id)) return s;
+      // Not there yet until its mushroom has pointed you to it.
+      if (s.phase !== "gather" || s.looked.includes(a.id) || !clueUnlocked(s, a.id)) return s;
       const c = LEVEL4.clues.find((x) => x.id === a.id);
       if (!c) return s;
       return {
@@ -255,7 +279,7 @@ export function lab(s: Lab, a: LabAction, run: Run): Lab {
           phase: "end",
           points: s.points + pts,
           shadow,
-          feed: fb("Found it.", "good", pts),
+          feed: fb(`${CAUSES.find((x) => x.id === a.cause)!.result} Found it.`, "good", pts),
         };
       }
       const big = a.size === "big";
@@ -267,8 +291,8 @@ export function lab(s: Lab, a: LabAction, run: Run): Lab {
         points: s.points - (big ? T.l4BigMissPenalty : T.l4SmallMissPenalty),
         feed: fb(
           big
-            ? "A big test on the wrong cause hurt the Heartwood. Small tests are safer."
-            : "Ruled out, safely. That's useful too.",
+            ? `${CAUSES.find((x) => x.id === a.cause)!.result} A big test on the wrong cause hurt the Heartwood. Small tests are safer.`
+            : `${CAUSES.find((x) => x.id === a.cause)!.result} Ruled out, safely. That's useful too.`,
           big ? "bad" : "neutral",
           big ? -T.l4BigMissPenalty : -T.l4SmallMissPenalty,
         ),

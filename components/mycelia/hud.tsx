@@ -9,6 +9,7 @@ import { castRules, type CastId } from "./level1";
 import { C } from "./palette";
 import { Portrait, type Mood } from "./Portraits";
 import { Eyebrow, panel, serif } from "./ui";
+import { useStickyMessage } from "./whereabouts";
 
 /**
  * The in-level screen parts every level is built from, so all five look like one game:
@@ -362,6 +363,7 @@ export function ChoiceCard({
   picked,
   row,
   n,
+  passive,
 }: {
   title: ReactNode;
   line?: ReactNode;
@@ -375,12 +377,17 @@ export function ChoiceCard({
   row?: boolean;
   /** Its number key, shown as a badge in a row. */
   n?: number;
+  /**
+   * On screen while the player walks (not an answer to pick): the arrow keys and Enter stay
+   * with walking, so it's left out of the arrow-key highlight. Number keys still work.
+   */
+  passive?: boolean;
 }) {
   if (row)
     return (
       <button
         type="button"
-        data-choice
+        data-choice={passive ? "passive" : ""}
         onClick={() => {
           cue("choose");
           onClick();
@@ -411,7 +418,7 @@ export function ChoiceCard({
   return (
     <button
       type="button"
-      data-choice
+      data-choice={passive ? "passive" : ""}
       onClick={() => {
         cue("choose");
         onClick();
@@ -494,7 +501,7 @@ export function ChoiceKeys() {
     let active = 0;
     let sig = "";
     const cards = () =>
-      [...document.querySelectorAll<HTMLButtonElement>("button[data-choice]")].filter(
+      [...document.querySelectorAll<HTMLButtonElement>("button[data-choice]:not([data-choice=passive])")].filter(
         (b) => !b.disabled && b.offsetParent !== null,
       );
     const paint = (list: HTMLButtonElement[]) =>
@@ -515,7 +522,7 @@ export function ChoiceKeys() {
     obs.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["disabled"] });
     sync();
     const over = (e: PointerEvent) => {
-      const b = (e.target as HTMLElement | null)?.closest?.("button[data-choice]");
+      const b = (e.target as HTMLElement | null)?.closest?.("button[data-choice]:not([data-choice=passive])");
       if (!b) return;
       const list = cards();
       const i = list.indexOf(b as HTMLButtonElement);
@@ -647,7 +654,17 @@ export function Dialogue({
  * The Elder, guiding you: not a chat box but a voice from the forest. The spirit floats in a
  * soft halo, and the words glow in the storybook serif.
  */
-function ElderVoice({ text, onClose, children }: { text: ReactNode; onClose?: () => void; children?: ReactNode }) {
+/**
+ * Anything the game tells the player (a hint, what to do next, what just happened): said by the
+ * Elder, in the Elder's voice box. It stays until you close it, it's replaced, or you walk away.
+ */
+export function HintPill({ text }: { text: string }) {
+  const [shown, close] = useStickyMessage(text ? { key: text, text } : null);
+  if (!shown) return null;
+  return <ElderVoice key={shown.key} text={shown.text} onClose={close} />;
+}
+
+export function ElderVoice({ text, onClose, children }: { text: ReactNode; onClose?: () => void; children?: ReactNode }) {
   return (
     <div className="animate-float pointer-events-auto relative mx-auto flex w-full max-w-2xl items-center gap-4 py-2 pl-3 pr-5">
       {/* The glow it speaks from. */}

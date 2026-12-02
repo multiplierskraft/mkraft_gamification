@@ -180,6 +180,81 @@
   }
 }
 
+/* Nitro (hold Shift while moving): speed streaks from the screen's edges, and a shimmer in the tank. */
+.grove-nitro-rush {
+  background: repeating-conic-gradient(
+    from 0deg at 50% 55%,
+    rgba(160, 235, 255, 0) 0deg 5deg,
+    rgba(160, 235, 255, 0.6) 5.6deg,
+    rgba(160, 235, 255, 0) 6.4deg 9deg
+  );
+  mask-image: radial-gradient(ellipse at 50% 55%, transparent 40%, black 88%);
+  -webkit-mask-image: radial-gradient(ellipse at 50% 55%, transparent 40%, black 88%);
+}
+.grove-nitro-rush[data-on="true"] {
+  animation: nitro-rush 0.3s linear infinite;
+}
+@keyframes nitro-rush {
+  from {
+    transform: scale(1) rotate(0deg);
+  }
+  to {
+    transform: scale(1.07) rotate(1.5deg);
+  }
+}
+.grove-nitro-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent);
+  width: 40%;
+  transform: translateX(-120%);
+  opacity: 0;
+}
+[data-firing="true"] .grove-nitro-fill::after {
+  opacity: 1;
+  animation: nitro-shimmer 0.45s linear infinite;
+}
+@keyframes nitro-shimmer {
+  to {
+    transform: translateX(300%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .grove-nitro-rush[data-on="true"],
+  [data-firing="true"] .grove-nitro-fill::after {
+    animation: none;
+  }
+}
+
+/* The level clock nudging the player (every 30 s in the last minutes): a bump and a wobble. */
+@keyframes clock-nudge {
+  0%,
+  100% {
+    transform: scale(1) rotate(0);
+  }
+  15% {
+    transform: scale(1.18) rotate(-4deg);
+  }
+  30% {
+    transform: scale(1.18) rotate(4deg);
+  }
+  45% {
+    transform: scale(1.12) rotate(-3deg);
+  }
+  60% {
+    transform: scale(1.06) rotate(2deg);
+  }
+}
+.animate-clock-nudge {
+  animation: clock-nudge 0.9s ease-in-out 2;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-clock-nudge {
+    animation: none;
+  }
+}
+
 /* ════════════════════════════════════════════════════════════════════════════
  * The Summit Window (and the Aarohan mission engine): its design system, from the original
  * app's src/styles.css. Dark graphite, matte glass, warm ivory, an amber accent. The original's

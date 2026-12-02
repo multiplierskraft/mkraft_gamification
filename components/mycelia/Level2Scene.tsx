@@ -5,11 +5,12 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 
 import { GroveWorld, type CastView, type ControlRow } from "./GroveWorld";
-import { Speaker } from "./hud";
+import { HintPill, Speaker } from "./hud";
 import { castViews, LevelEnd, standingFor, useLevel } from "./level";
 import { castRules, type CastId } from "./level1";
 import { arrivedText, level2Outcome, newRelay, relay, relayLeft, targetOf, type Relay } from "./level2";
 import { LevelBar } from "./levelbar";
+import { Rustles, useHiding } from "./hiding";
 import {
   EchoChoices,
   IssueCard,
@@ -25,14 +26,18 @@ import { LEVEL2, level2Layout } from "./placements";
 import { C } from "./palette";
 import type { LevelOutcome, Run } from "./run";
 import { useRecordedReducer } from "./sync";
-import { HintPill, LevelBrief, Toast } from "./ui";
+import { LevelBrief, Toast } from "./ui";
 
 const CONTROLS: ControlRow[] = [
   [["W", "A", "S", "D"], "Move"],
   [["Click"], "Walk there"],
+  [["Shift"], "Hold while moving: nitro"],
   [["Space"], "Hold: listen / pass on"],
   [["Q", "E"], "Turn camera"],
 ];
+/** Who hides in Level 2: everyone, each at its relay root (Morel where the rot began). */
+const HIDERS: CastId[] = ["morel", "inkcap", "bracket", "puffball", "chanterelle"];
+
 /** Level 2 · Signal Roots: pass a warning through the roots without it changing on the way. */
 export function Level2({ run, onComplete }: { run: Run; onComplete: (o: LevelOutcome) => void }) {
   const [s, dispatch] = useRecordedReducer(
@@ -79,6 +84,16 @@ export function Level2({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
   const target = targetOf(s);
   // Hints from holding the wrong mushroom only last until the warning moves on.
   useEffect(() => setHint(null), [setHint, s.phase, s.hop, s.heard]);
+  // Everyone hides at their post until you walk up to them.
+  const hide = useHiding({
+    ids: HIDERS,
+    spots: layout.spots,
+    posts: layout.posts,
+    left: run.relaxed ? null : relayLeft(s, run.relaxed),
+    on: playing && s.phase === "find",
+    setHint,
+    want: target,
+  });
 
   const cast = castViews((c) => {
     const t = trustOf(c.id);
@@ -87,6 +102,8 @@ export function Level2({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
     // Passed the warning on wrong: a "?" stays over its head.
     const confused = !!h?.misheard && h.check === "confirm";
     const v: CastView = {
+      hidden: hide.hidden(c.id),
+      cloaked: hide.hidden(c.id),
       glow: 0.08 + t * 0.85,
       tone: t >= 0.8 ? "good" : t < 0.3 ? "bad" : null,
       bubble:
@@ -118,17 +135,16 @@ export function Level2({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
       start={LEVEL2.start}
       goal={
         s.phase === "find"
-          ? {
-              ...layout.spots[target],
-              label: `${s.heard ? "Send it to" : "Listen to"} ${castRules(target).name}`,
-            }
+          ? hide.near(target, `${s.heard ? "Send it to" : "Listen to"} ${castRules(target).name}`)
           : null
       }
+      onTick={hide.tick}
       cast={cast}
       heart={heart}
       ending={life.ending(o.won)}
       active={playing && s.phase === "find"}
       canHold={(id) => {
+        if (hide.hidden(id)) return "Something is hiding there. Walk closer.";
         const want = targetOf(state.current);
         if (id === want) return null;
         return state.current.heard
@@ -167,14 +183,9 @@ export function Level2({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
               </div>
               <div className="pointer-events-none absolute bottom-4 left-4 right-4 flex flex-col items-center gap-2 lg:left-[13rem] xl:right-[14rem]">
                 <Toast item={s.feed} />
-                {hint && <HintPill text={hint} />}
+                {/* One voice: a hint when there is one, otherwise what to do next. */}
                 <div className="w-full max-w-3xl">
-                  <Speaker
-                    who="elder"
-                    text={elderLine(s, run)}
-                    mood={s.distortion > 0 ? "sad" : "calm"}
-                    closable
-                  />
+                  <HintPill text={hint ?? elderLine(s, run)} />
                 </div>
               </div>
             </>
@@ -278,6 +289,7 @@ export function Level2({ run, onComplete }: { run: Run; onComplete: (o: LevelOut
         onDone={() => dispatch({ type: s.phase === "arrive" ? "delivered" : "arrived" })}
       />
       {s.phase === "end" && o.won && <Shortcut />}
+      <Rustles unfound={hide.unfound} spots={layout.spots} player={hide.player} />
     </GroveWorld>
   );
 }

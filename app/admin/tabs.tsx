@@ -109,6 +109,7 @@ export function Overview({ openRun }: { openRun: (id: string) => void }) {
 type PlayerRow = {
   id: string;
   name: string;
+  email: string | null;
   org: string | null;
   orgCode: string | null;
   createdAt: string;
@@ -147,7 +148,7 @@ export function Players({ showRuns }: { showRuns: (name: string) => void }) {
   };
   return (
     <Card
-      title="Players"
+      title="Trust Grove: players"
       right={
         <form
           className="flex flex-wrap gap-2"
@@ -164,7 +165,7 @@ export function Players({ showRuns }: { showRuns: (name: string) => void }) {
               setOrg(v);
             }}
           />
-          <input className={inputCls} placeholder="Search by name" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className={inputCls} placeholder="Name or email" value={q} onChange={(e) => setQ(e.target.value)} />
           <Button type="submit">Search</Button>
         </form>
       }
@@ -173,10 +174,11 @@ export function Players({ showRuns }: { showRuns: (name: string) => void }) {
         <Loading error={error} />
       ) : (
         <>
-          <Table head={["Name", "Organisation", "Joined", "Runs", "Levels finished", "Last run", "Leaderboard", ""]}>
+          <Table head={["Name", "Email", "Organisation", "Joined", "Runs", "Levels finished", "Last run", "Leaderboard", ""]}>
             {shown.rows.map((p) => (
               <tr key={p.id}>
                 <Td>{p.name}</Td>
+                <Td className="text-white/70">{p.email ?? <span className="text-white/35">—</span>}</Td>
                 <Td className="text-white/70">{p.org ?? <span className="text-white/35">—</span>}</Td>
                 <Td className="whitespace-nowrap text-white/60">{when(p.createdAt)}</Td>
                 <Td>{p.runs}</Td>

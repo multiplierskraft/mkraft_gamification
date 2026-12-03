@@ -33,6 +33,8 @@ type Playing = {
   lastEventAt: string | null;
   paused: boolean;
   pausedSelf: boolean;
+  /** Mission games: where in the day the player is. */
+  phase?: string;
 };
 
 const TIMED = new Set([1, 3, 5]);
@@ -43,8 +45,10 @@ const ago = (iso: string | null) => {
   return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : when(iso);
 };
 
-export function Live() {
-  const live = useAdmin<{ pauses: Pause[]; playing: Playing[] }>("/live");
+/** `game`: the game this tab controls. Each game is paused on its own; missions have no clock. */
+export function Live({ game = "grove" }: { game?: "grove" | "summit" | "orbit" }) {
+  const mission = game !== "grove";
+  const live = useAdmin<{ pauses: Pause[]; playing: Playing[] }>(`/live?game=${game}`);
   const { error, reload } = live;
   // While it refreshes, keep showing the last answer.
   const data = live.data ?? live.last;
@@ -60,7 +64,7 @@ export function Live() {
     setBusy(true);
     setMsg(null);
     try {
-      await adminApi("POST", path, body);
+      await adminApi("POST", path, { ...(body as object), game });
       setMsg({ ok: true, text: done });
       reload();
     } catch (e) {
@@ -79,7 +83,12 @@ export function Live() {
     <div className="space-y-5">
       <Card
         title="Pause play"
-        right={<span className="text-xs text-white/45">Players see it within about 5 seconds. Level clocks stop while paused.</span>}
+        right={
+          <span className="text-xs text-white/45">
+            Players see it within about 5 seconds.{" "}
+            {mission ? "The game stops until you resume." : "Level clocks stop while paused."}
+          </span>
+        }
       >
         <div className="grid gap-4 md:grid-cols-2">
           <div className="rounded-xl border border-white/10 p-4">
@@ -141,20 +150,33 @@ export function Live() {
         )}
       </Card>
 
-      <Card title="Playing a level now" right={<span className="text-xs text-white/45">Levels started in the last 3 hours and not finished</span>}>
+      <Card
+        title={mission ? "Playing now" : "Playing a level now"}
+        right={
+          <span className="text-xs text-white/45">
+            {mission ? "Runs in progress that moved in the last 3 hours" : "Levels started in the last 3 hours and not finished"}
+          </span>
+        }
+      >
         {data.playing.length === 0 ? (
-          <p className="text-sm text-white/50">Nobody is in a level right now.</p>
+          <p className="text-sm text-white/50">{mission ? "Nobody is playing right now." : "Nobody is in a level right now."}</p>
         ) : (
-          <Table head={["Player", "Organisation", "Level", "Started", "Last action", "Status", "Extra time", ""]}>
+          <Table
+            head={
+              mission
+                ? ["Player", "Organisation", "Day", "Started", "Last action", "Status", ""]
+                : ["Player", "Organisation", "Level", "Started", "Last action", "Status", "Extra time", ""]
+            }
+          >
             {data.playing.map((p) => (
               <tr key={p.attemptId}>
                 <Td>{p.player}</Td>
                 <Td className="text-white/70">{p.org ?? <span className="text-white/35">—</span>}</Td>
-                <Td>{p.level}</Td>
+                <Td>{mission ? `Day ${p.level} · ${p.phase?.replace("_", " ")}` : p.level}</Td>
                 <Td className="whitespace-nowrap text-white/60">{ago(p.startedAt)}</Td>
                 <Td className="whitespace-nowrap text-white/60">{ago(p.lastEventAt)}</Td>
                 <Td>{p.paused ? <span className="text-[#F2B84B]">paused</span> : "playing"}</Td>
-                <Td>{p.extraMs ? `+${Math.round(p.extraMs / 1000)} s` : "—"}</Td>
+                {!mission && <Td>{p.extraMs ? `+${Math.round(p.extraMs / 1000)} s` : "—"}</Td>}
                 <Td className="whitespace-nowrap">
                   {p.pausedSelf ? (
                     <Button kind="quiet" disabled={busy} onClick={() => act("/live/resume", { scope: "user", userId: p.userId }, `Resumed ${p.player}.`)}>
@@ -165,7 +187,7 @@ export function Live() {
                       Pause
                     </Button>
                   )}
-                  {TIMED.has(p.level) ? (
+                  {mission ? null : TIMED.has(p.level) ? (
                     [60, 120, 300].map((s) => (
                       <Button
                         key={s}

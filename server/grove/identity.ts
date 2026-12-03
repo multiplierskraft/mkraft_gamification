@@ -29,6 +29,13 @@ export const cleanName = (name: unknown) =>
         .slice(0, 24)
     : "";
 
+/** A plausible email address, lower-cased, or "" when it isn't one. */
+export const cleanEmail = (email: unknown) => {
+  if (typeof email !== "string") return "";
+  const e = email.trim().toLowerCase().slice(0, 254);
+  return /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[a-z]{2,}$/.test(e) ? e : "";
+};
+
 export async function identify(req: NextRequest): Promise<Player> {
   const deviceId = req.cookies.get(PLAYER_COOKIE)?.value ?? req.headers.get("x-grove-player");
   if (!deviceId || !DEVICE_ID.test(deviceId))

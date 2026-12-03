@@ -53,7 +53,18 @@ export function clearSave(world: WorldId) {
 }
 
 
-const MEDALLION_STORAGE_KEY = "aarohan.medallions.v1";
+/**
+ * The world this page plays. Each game keeps its own medallions and profile in this browser:
+ * the games are separate (set once by useGame).
+ */
+let currentWorld: WorldId = "expedition";
+export const setStorageWorld = (w: WorldId) => {
+  currentWorld = w;
+};
+export const storageWorld = () => currentWorld;
+
+const medallionKey = () =>
+  currentWorld === "expedition" ? "aarohan.medallions.v1" : `aarohan.medallions.${currentWorld}.v1`;
 
 export type MedallionStorage = {
   unlocked: string[];
@@ -63,7 +74,7 @@ export type MedallionStorage = {
 export function loadMedallionStorage(): MedallionStorage {
   if (typeof window === "undefined") return { unlocked: [], equipped: null };
   try {
-    const raw = localStorage.getItem(MEDALLION_STORAGE_KEY);
+    const raw = localStorage.getItem(medallionKey());
     if (!raw) return { unlocked: [], equipped: null };
     const parsed = JSON.parse(raw) as Partial<MedallionStorage>;
     const validIds = new Set(MEDALLIONS.map((m) => m.id));
@@ -81,7 +92,7 @@ export function loadMedallionStorage(): MedallionStorage {
 export function saveMedallionStorage(next: MedallionStorage): void {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(MEDALLION_STORAGE_KEY, JSON.stringify(next));
+    localStorage.setItem(medallionKey(), JSON.stringify(next));
   } catch {
     /* ignore storage errors */
   }
@@ -99,7 +110,7 @@ export function mergeUnlockedMedallions(ids: string[], equipped?: string | null)
 export function clearMedallionStorage(): void {
   if (typeof window === "undefined") return;
   try {
-    localStorage.removeItem(MEDALLION_STORAGE_KEY);
+    localStorage.removeItem(medallionKey());
   } catch {
     /* ignore */
   }

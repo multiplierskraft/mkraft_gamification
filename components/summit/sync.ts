@@ -18,6 +18,10 @@ export type ServerRun = { id: string; game: MissionGame; seq: number; checksum: 
 
 const DECISION_DELAY = 1_500;
 const CLOCK_DELAY = 30_000;
+/** The server takes at most this many actions in one batch. */
+const MAX_BATCH = 200;
+/** A send that hasn't answered by now is treated as failed (and retried). */
+const SEND_TIMEOUT = 20_000;
 
 async function call<T>(path: string, init?: RequestInit): Promise<{ status: number; data: T | null }> {
   deviceId(); // makes sure the player cookie is set
@@ -33,7 +37,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<{ status: numb
   }
 }
 
-class MissionSync {
+export class MissionSync {
   game: MissionGame | null = null;
   run: { id: string; seq: number } | null = null;
   /** False once the server says it has no database: stop asking. */
@@ -41,8 +45,13 @@ class MissionSync {
   private shadow: GameState | null = null;
   private queue: GameAction[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
-  private sending: Promise<void> | null = null;
   private starting: Promise<void> | null = null;
+  /** Sends, one after another. */
+  private chain: Promise<void> = Promise.resolve();
+  /** A batch whose send failed, sent again as it was before anything newer. */
+  private retry: GameAction[] | null = null;
+  /** Failed sends in a row, for backing off. */
+  private failures = 0;
   /** Hands the server's state to the game when the two copies disagree. */
   adopt: (s: GameState) => void = () => {};
   /** Called when the run was ended on the server (by a facilitator in admin). */
@@ -63,6 +72,7 @@ class MissionSync {
     this.run = null;
     this.shadow = null;
     this.queue = [];
+    this.retry = null;
   }
 
   /** The player's run in progress on the server, if any. */
@@ -107,7 +117,10 @@ class MissionSync {
 
   push(a: GameAction) {
     if (!isSynced(a) || (!this.run && !this.starting)) return;
-    this.queue.push(a);
+    // A minute of clock is one queued TICK, not sixty: a long outage stays a short queue.
+    const last = this.queue[this.queue.length - 1];
+    if (a.type === "TICK" && last?.type === "TICK") this.queue[this.queue.length - 1] = { type: "TICK", ms: last.ms + a.ms };
+    else this.queue.push(a);
     this.schedule(a.type === "TICK" ? CLOCK_DELAY : DECISION_DELAY);
   }
 
@@ -118,51 +131,94 @@ class MissionSync {
     this.timer = setTimeout(() => void this.flush(), ms);
   }
 
-  /** Sends everything queued; resolves once the server has it. */
-  async flush(keepalive = false): Promise<void> {
+  /**
+   * Sends everything queued; resolves once the server has it (or it can't be sent now). Sends
+   * run one at a time, in order: two batches in flight would carry the same `seq`, the second
+   * would be refused, and the actions in it lost.
+   */
+  flush(keepalive = false): Promise<void> {
+    const next = this.chain.then(() => this.sendAll(keepalive));
+    this.chain = next.catch(() => {});
+    return next;
+  }
+
+  private async sendAll(keepalive: boolean) {
     if (this.starting) await this.starting;
-    if (this.sending) await this.sending;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
-    const run = this.run;
-    if (!run || !this.queue.length) return;
-    const batch = this.queue.splice(0, 200);
+    while (this.run && (this.retry || this.queue.length)) if (!(await this.sendBatch(keepalive))) return;
+  }
+
+  /** One batch to the server. False when sending should stop for now. */
+  private async sendBatch(keepalive: boolean): Promise<boolean> {
+    const run = this.run!;
+    // A failed batch goes again unchanged, so if it did land after all the server's answer shows it.
+    const batch = this.retry ?? this.queue.splice(0, MAX_BATCH);
+    this.retry = null;
     let expected = this.shadow!;
     for (const a of batch) expected = reducer(expected, a);
-    this.sending = (async () => {
-      const { status, data } = await call<{ seq: number; checksum: string } & Partial<ServerRun>>(
-        `/api/missions/runs/${run.id}/actions`,
-        { method: "POST", body: JSON.stringify({ seq: run.seq, actions: compact(batch.map(toWire)) }), keepalive },
-      );
-      this.sending = null;
-      if (this.run?.id !== run.id) return;
-      if (status === 200 && data) {
-        run.seq = data.seq;
-        this.shadow = expected;
-        if (data.checksum !== checksum(expected)) await this.resync();
-      } else if (status === 409 && data?.state) {
-        this.takeServer(data as ServerRun);
-      } else if (status === 0 || status >= 500) {
-        // Offline for now: keep the actions and try again later.
-        this.queue.unshift(...batch);
-        this.schedule(5_000);
+    const { status, data } = await call<{ seq: number; checksum: string; status?: string } & Partial<ServerRun>>(
+      `/api/missions/runs/${run.id}/actions`,
+      { method: "POST", body: JSON.stringify({ seq: run.seq, actions: compact(batch.map(toWire)) }),
+        keepalive,
+        signal: AbortSignal.timeout(SEND_TIMEOUT),
+      },
+    );
+    if (this.run?.id !== run.id) return false;
+    if (status === 200 && data) {
+      this.failures = 0;
+      run.seq = data.seq;
+      this.shadow = expected;
+      // The run is finished and recorded: nothing more to send.
+      if (data.status === "complete") {
+        this.detach();
+        return false;
       }
-    })();
-    await this.sending;
-    if (this.queue.length) this.schedule(DECISION_DELAY);
+      if (data.checksum !== checksum(expected)) {
+        await this.resync();
+        return false;
+      }
+      return true;
+    }
+    if (status === 409 && data?.state) {
+      // A send that timed out may have reached the server after all: same result, carry on.
+      if ((data as { status?: string }).status === "active" && checksum(data.state) === checksum(expected)) {
+        this.attach(data as ServerRun);
+        return true;
+      }
+      this.takeServer(data as ServerRun);
+      return false;
+    }
+    if (status === 0 || status >= 500) {
+      // Offline for now: keep the actions and try again shortly.
+      this.retry = batch;
+      this.failures++;
+      this.schedule(Math.min(30_000, 2_000 * this.failures));
+      return false;
+    }
+    // Refused for good (bad request, run gone, too many actions): don't let the two copies drift
+    // apart unseen; take the server's, or stop sending if there's none.
+    const r = this.game ? await this.current(this.game) : null;
+    if (r?.id === run.id) this.takeServer(r);
+    else if (this.run?.id === run.id) this.detach();
+    return false;
   }
 
   private async resync() {
     if (!this.game) return;
     const r = await this.current(this.game);
-    if (r) this.takeServer(r);
+    if (r && r.id === this.run?.id) this.takeServer(r);
   }
 
   private takeServer(r: ServerRun) {
     this.queue = [];
-    if ((r as { status?: string }).status === "abandoned") {
+    this.retry = null;
+    const status = (r as { status?: string }).status;
+    if (status === "abandoned") {
       this.detach();
       this.ended();
+    } else if (status === "complete") {
+      this.detach();
     } else if (r.state) {
       this.attach(r);
       this.adopt(r.state);
@@ -181,10 +237,19 @@ class MissionSync {
     return status === 200 && data?.characterReply ? data : null;
   }
 
-  /** Medallions earned in any mission game on the server (they are shared). */
-  async medallions(): Promise<string[]> {
+  /** Is play paused for this player by a facilitator? null when there's no server to ask. */
+  async control(game: MissionGame): Promise<{ paused: boolean; by: "all" | "org" | "you" | null } | null> {
+    if (!this.configured) return null;
+    const { status, data } = await call<{ paused: boolean; by: "all" | "org" | "you" | null }>(
+      `/api/missions/${game}/control`,
+    );
+    return status === 200 ? data : null;
+  }
+
+  /** Medallions earned in this game on the server. */
+  async medallions(game: MissionGame): Promise<string[]> {
     if (!this.configured) return [];
-    const { status, data } = await call<{ unlocked: string[] }>("/api/missions/medallions");
+    const { status, data } = await call<{ unlocked: string[] }>(`/api/missions/${game}/medallions`);
     return status === 200 && data ? data.unlocked : [];
   }
 }

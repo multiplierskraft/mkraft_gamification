@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 
 import { claimSprintGrowth } from "@/components/sprint/storage";
-import { clearPendingOrg, forgetPlayer, loadOrg, loadPlayer, orgCodeFromLink, saveOrg } from "@/lib/game/player";
+import { detailsComplete } from "@/lib/game/details";
+import { clearPendingOrg, forgetPlayer, loadOrg, orgCodeFromLink, saveOrg } from "@/lib/game/player";
 import { levelOf, recordMyceliaRun } from "@/lib/game/profile";
 import type { Capability } from "@/lib/game/types";
 
@@ -114,7 +115,7 @@ export default function GroveScene() {
     const show = (r: Run | null) => {
       if (!live) return;
       if (r) setRun(r);
-      if (!loadPlayer()) return setScreen("name");
+      if (!detailsComplete()) return setScreen("name");
       if (!r) return setScreen("story");
       setScreen(r.level > 5 ? "final" : "path");
     };
@@ -125,7 +126,7 @@ export default function GroveScene() {
       setServerOk(true);
       // Arrived with a join link and already named: join that organisation now.
       const code = orgCodeFromLink();
-      if (code && loadPlayer() && code !== loadOrg()?.code)
+      if (code && detailsComplete() && code !== loadOrg()?.code)
         void serverRuns.joinOrg(code).then((r) => {
           clearPendingOrg();
           if (r.status < 300 && r.data?.org) {
@@ -134,7 +135,7 @@ export default function GroveScene() {
           } else if (r.status === 404) setNote("That organisation link isn't valid. Ask your facilitator for a new one.");
         });
       // Already in it: nothing to do. Not named yet: the name screen offers the code.
-      else if (code && loadPlayer()) clearPendingOrg();
+      else if (code && detailsComplete()) clearPendingOrg();
       // The words come first: a run keeps the content version it started with.
       void loadContent(s.run?.contentVersion).then(() => {
         if (s.run) {
@@ -176,7 +177,7 @@ export default function GroveScene() {
     saveRun(r);
     setRun(r);
     setNote(null);
-    setScreen(loadPlayer() ? "path" : "name");
+    setScreen(detailsComplete() ? "path" : "name");
   };
 
   const setRelaxed = (relaxed: boolean) => {
@@ -327,9 +328,6 @@ export default function GroveScene() {
           {screen === "name" && (
             <NameStep
               onDone={() => {
-                const p = loadPlayer();
-                if (serverOk && p) void serverRuns.rename(p.name, loadOrg()?.code ?? "").catch(() => {});
-                clearPendingOrg();
                 // First time: the story, then a new run. Changing the name later: back to the path.
                 setScreen(run ? (run.level > 5 ? "final" : "path") : "story");
               }}

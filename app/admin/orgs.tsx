@@ -19,11 +19,19 @@ export type OrgRow = {
   finished: number;
 };
 
-const linkFor = (code: string) =>
-  typeof window === "undefined" ? `/grove?org=${code}` : `${window.location.origin}/grove?org=${code}`;
+type GameId = "grove" | "summit" | "orbit";
+const GAME_PATH: Record<GameId, string> = { grove: "/grove", summit: "/summit", orbit: "/orbit" };
 
-export function Orgs({ showRuns }: { showRuns: (orgId: number) => void }) {
-  const { data, error, reload } = useAdmin<OrgRow[]>("/orgs");
+/** The join link for one game: the code fills itself in on that game's details screen. */
+const linkFor = (code: string, game: GameId) =>
+  `${typeof window === "undefined" ? "" : window.location.origin}${GAME_PATH[game]}?org=${code}`;
+
+/**
+ * Organisations are shared by every game (one code works in all three); the numbers and the
+ * join link are for the game picked at the top of the admin screen.
+ */
+export function Orgs({ game = "grove", showRuns }: { game?: GameId; showRuns: (orgId: number) => void }) {
+  const { data, error, reload } = useAdmin<OrgRow[]>(`/orgs?game=${game}`);
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -47,7 +55,7 @@ export function Orgs({ showRuns }: { showRuns: (orgId: number) => void }) {
     reload();
   };
   const copy = async (o: OrgRow) => {
-    await navigator.clipboard.writeText(linkFor(o.code));
+    await navigator.clipboard.writeText(linkFor(o.code, game));
     setCopied(o.code);
     setTimeout(() => setCopied((c) => (c === o.code ? null : c)), 2000);
   };
@@ -90,7 +98,7 @@ export function Orgs({ showRuns }: { showRuns: (orgId: number) => void }) {
         ) : data.length === 0 ? (
           <p className="text-sm text-white/50">None yet. Create one above.</p>
         ) : (
-          <Table head={["Name", "Code", "Join link", "Players", "Runs", "Finished", "Created", ""]}>
+          <Table head={["Name", "Code", "Join link for this game", "Players", "Runs", "Finished", "Created", ""]}>
             {data.map((o) => (
               <tr key={o.id}>
                 <Td>{o.name}</Td>

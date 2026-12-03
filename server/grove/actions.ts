@@ -91,6 +91,7 @@ export async function rename(me: Player, input: unknown) {
   // The board shows the new name at once.
   const L = schema.leaderboardEntries;
   await db().update(L).set({ displayName: name }).where(eq(L.userId, me.id));
+  await db().update(schema.missionStandings).set({ displayName: name }).where(eq(schema.missionStandings.userId, me.id));
   return { id: me.id, displayName: name };
 }
 

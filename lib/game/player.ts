@@ -3,7 +3,7 @@
  * keep one line per player. There is no login yet; when there is, its user's name and id
  * should replace these.
  */
-export type Player = { id: string; name: string };
+export type Player = { id: string; name: string; email?: string };
 
 const KEY = "aarohan.player.v1";
 
@@ -50,10 +50,11 @@ export function deviceId(): string {
   return id;
 }
 
-/** Saves the name, keeping the id this device already has. */
-export function savePlayer(name: string): Player {
-  const id = loadPlayer()?.id ?? deviceId();
-  const p = { id, name: cleanName(name) || "Player" };
+/** Saves the name (and email, when given), keeping the id this device already has. */
+export function savePlayer(name: string, email?: string): Player {
+  const old = loadPlayer();
+  const id = old?.id ?? deviceId();
+  const p: Player = { id, name: cleanName(name) || "Player", email: email ?? old?.email };
   try {
     localStorage.setItem(KEY, JSON.stringify(p));
   } catch {

@@ -25,6 +25,8 @@ import { ClimaxScreen } from "@/components/summit/Climax";
 import { PeerCheck } from "@/components/summit/Crew";
 import { PlanScreen, PlanStrip } from "@/components/summit/Plan";
 import { MissionBriefing } from "@/components/summit/MissionBriefing";
+import { needsDetails, PlayerDetails } from "@/components/summit/PlayerDetails";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { SidePanel } from "@/components/summit/Panels";
 import { ProfileScreen } from "@/components/summit/ProfileScreen";
 import { SetupScreen } from "@/components/summit/SetupScreen";
@@ -52,6 +54,7 @@ export default function SummitApp({ world = "expedition" }: { world?: WorldId })
     dispatch,
     saved,
     resume,
+    paused,
     unlockedMedallions,
     recentMedallions,
     clearRecentMedallions,
@@ -59,10 +62,16 @@ export default function SummitApp({ world = "expedition" }: { world?: WorldId })
   const [panel, setPanel] = useState<PanelId | null>(null);
   const [briefing, setBriefing] = useState(false);
   const [profile, setProfile] = useState(false);
+  /** Starting a mission waits for the player's details (name, email, organisation). */
+  const [asking, setAsking] = useState<{ crew: boolean } | null>(null);
 
-  const newGame = (crewMode = false) => {
+  const startNow = (crewMode: boolean) => {
     clearSave(world);
     dispatch({ type: "NEW_GAME", world, crewMode });
+  };
+  const newGame = (crewMode = false) => {
+    if (needsDetails()) setAsking({ crew: crewMode });
+    else startNow(crewMode);
   };
   const home = () => dispatch({ type: "LOAD", state: { ...s, phase: "title" } });
 
@@ -174,6 +183,7 @@ export default function SummitApp({ world = "expedition" }: { world?: WorldId })
   }
 
   return (
+    <TooltipProvider delayDuration={200}>
     <main
       className="relative min-h-screen bg-background text-foreground"
       data-world={s.phase === "title" ? undefined : s.world}
@@ -191,6 +201,19 @@ export default function SummitApp({ world = "expedition" }: { world?: WorldId })
       )}
       <WorldContext.Provider value={W(s)}>{screen}</WorldContext.Provider>
       {profile && <ProfileScreen onClose={() => setProfile(false)} />}
+      {paused && <PausedByFacilitator by={paused} />}
+      {asking && (
+        <WorldContext.Provider value={W(s)}>
+          <PlayerDetails
+            onCancel={() => setAsking(null)}
+            onDone={() => {
+              const crew = asking.crew;
+              setAsking(null);
+              startNow(crew);
+            }}
+          />
+        </WorldContext.Provider>
+      )}
       {briefing && (
         <WorldContext.Provider value={W(s)}>
           <div className="fixed inset-0 z-[65]">
@@ -212,6 +235,35 @@ export default function SummitApp({ world = "expedition" }: { world?: WorldId })
         </WorldContext.Provider>
       )}
     </main>
+    </TooltipProvider>
+  );
+}
+
+/** A facilitator paused play (admin Live tab): nothing can be clicked until they resume. */
+function PausedByFacilitator({ by }: { by: "all" | "org" | "you" }) {
+  return (
+    <div
+      className="fixed inset-0 z-[90] grid place-items-center bg-black/80 p-4 backdrop-blur-sm animate-fade-in"
+      role="alertdialog"
+      aria-modal="true"
+      aria-label="Paused by your facilitator"
+    >
+      <div className="hud-panel w-full max-w-md rounded-2xl p-6 text-center">
+        <Ornament>Paused</Ornament>
+        <h2 className="mt-4 font-display text-3xl text-ivory">Your facilitator has paused play</h2>
+        <p className="mt-2 text-[0.95rem] leading-relaxed text-ivory/75">
+          {by === "you"
+            ? "They've paused your game for a moment."
+            : by === "org"
+              ? "They've paused the game for your group."
+              : "They've paused the game for everyone."}{" "}
+          Nothing is lost and the clock has stopped. You'll carry on from here when they resume.
+        </p>
+        <div className="mt-5 flex items-center justify-center gap-2 text-[0.85rem] text-muted-foreground">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-gold" /> Waiting to resume…
+        </div>
+      </div>
+    </div>
   );
 }
 

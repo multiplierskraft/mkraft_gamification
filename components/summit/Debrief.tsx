@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { metricIcon } from "@/components/summit/icons";
-import { ArrowDown, ArrowRight, Award, Home, RotateCcw, UserRound } from "lucide-react";
+import { ArrowDown, ArrowRight, Award, Download, Home, RotateCcw, UserRound } from "lucide-react";
 
 import {
   coachDebrief,
@@ -19,6 +19,7 @@ import {
 } from "@/components/summit/profile";
 import type { GameState } from "@/engine/summit/types";
 import { CAPABILITIES } from "@/engine/summit/world";
+import { loadPlayer } from "@/lib/game/player";
 import { cn } from "@/lib/utils";
 
 import { DeltaChips, HudButton, METRIC_KEYS, Ornament, Portrait, useWorld } from "./meta";
@@ -91,6 +92,13 @@ export function Debrief({
       </div>
 
       <div className="mx-auto max-w-6xl px-6 pb-16 pt-4">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gold/40 bg-gold/5 px-4 py-3">
+          <div className="text-[0.92rem] text-ivory/85">
+            <span className="font-semibold text-ivory">Your report is ready.</span> Keep it, or share it
+            with your facilitator or manager.
+          </div>
+          <ReportDownload s={s} />
+        </div>
         <ProfileNote s={s} onOpen={onProfile} />
         <div
           className="mb-6 flex flex-wrap items-center gap-2"
@@ -355,6 +363,7 @@ export function Debrief({
 
         <div className="mt-8 space-y-2">
           <div className="flex flex-wrap gap-3">
+            <ReportDownload s={s} />
             <HudButton
               onClick={onReplay}
               className="flex items-center gap-2 rounded-full border border-gold bg-gold/90 px-6 py-3 text-background hover:bg-gold"
@@ -497,3 +506,31 @@ function ProfileNote({ s, onOpen }: { s: GameState; onOpen: () => void }) {
     </div>
   );
 }
+
+/** Downloads the mission report as a PDF (components/summit/report.ts). */
+function ReportDownload({ s }: { s: GameState }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <HudButton
+      sound="open"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          const { downloadMissionReport } = await import("./report");
+          await downloadMissionReport(s, loadPlayer()?.name ?? "Player");
+        } catch (e) {
+          console.error(e);
+          window.alert("Sorry, the report couldn't be made. Try again in a moment.");
+        } finally {
+          setBusy(false);
+        }
+      }}
+      className="flex items-center gap-2 rounded-full border border-gold/70 px-5 py-2.5 text-gold hover:bg-gold/10 disabled:opacity-50"
+    >
+      <Download className="h-4 w-4" />
+      <span className="hud-label text-xs font-semibold">{busy ? "Preparing…" : "Download your report (PDF)"}</span>
+    </HudButton>
+  );
+}
+

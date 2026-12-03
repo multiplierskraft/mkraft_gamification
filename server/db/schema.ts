@@ -53,16 +53,21 @@ export const organizations = pgTable("organizations", {
   createdAt: createdAt(),
 });
 
-export const users = pgTable("users", {
+export const users = pgTable(
+  "users",
+  {
   id: uuid("id").primaryKey().defaultRandom(),
   displayName: text("display_name").notNull(),
-  email: text("email").unique(),
+  /** Asked on the details screen of every game. Not unique: one person may play on two devices. */
+  email: text("email"),
   /** Until there's a login: the random id this browser made up ("p_…"). */
   deviceId: text("device_id").unique(),
   /** The organisation the player last joined; optional. */
   orgId: integer("org_id").references(() => organizations.id, { onDelete: "set null" }),
   createdAt: createdAt(),
-});
+  },
+  (t) => [index("users_email_idx").on(t.email)],
+);
 
 export const userPreferences = pgTable("user_preferences", {
   userId: uuid("user_id")
@@ -197,6 +202,8 @@ export const pauseWindows = pgTable(
   {
     id: serial("id").primaryKey(),
     scope: text("scope").$type<"all" | "org" | "user">().notNull(),
+    /** The game the pause is for: "grove", "summit" or "orbit". Each game is paused on its own. */
+    gameId: text("game_id").notNull().default("grove"),
     orgId: integer("org_id").references(() => organizations.id, { onDelete: "cascade" }),
     userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
     startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
@@ -460,6 +467,34 @@ export const missionActions = pgTable(
   (t) => [primaryKey({ columns: [t.runId, t.seq] })],
 );
 
+/**
+ * Progress through a mission, one row per day the player reached (like the Grove's level
+ * results): when the day started and ended, the time played in it, and the vitals at its end.
+ */
+export const missionDays = pgTable(
+  "mission_days",
+  {
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => missionRuns.id, { onDelete: "cascade" }),
+    /** 0-based, like the engine's chapter. */
+    day: smallint("day").notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    /** The run's active play time when the day started and when it ended. */
+    activeMsStart: integer("active_ms_start").notNull().default(0),
+    activeMsEnd: integer("active_ms_end"),
+    /** Vitals when the day ended: trust, momentum, delivery, self. */
+    metrics: jsonb("metrics").$type<Record<string, number>>(),
+    objectivesMet: smallint("objectives_met"),
+    /** The crisis option the player backed, the day's plan jobs done / slipped. */
+    crisisChoice: text("crisis_choice"),
+    jobsDone: smallint("jobs_done"),
+    jobsSlipped: smallint("jobs_slipped"),
+  },
+  (t) => [primaryKey({ columns: [t.runId, t.day] })],
+);
+
 /** One message in a 1:1 and the reply. MEETING_TURN actions point here, so replay never asks Claude again. */
 export const missionTalkTurns = pgTable(
   "mission_talk_turns",
@@ -493,7 +528,8 @@ export const missionMedallions = pgTable(
     runId: uuid("run_id").references(() => missionRuns.id, { onDelete: "set null" }),
     earnedAt: timestamp("earned_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.medallionId] })],
+  // Medallions belong to one game: the games are separate.
+  (t) => [primaryKey({ columns: [t.userId, t.gameId, t.medallionId] })],
 );
 
 /** One leaderboard line per player per mission game: their best finished run. */

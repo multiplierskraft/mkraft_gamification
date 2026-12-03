@@ -138,8 +138,8 @@ async function main() {
 
   await playThrough("summit");
   await playThrough("orbit");
-  const med = await api<{ unlocked: string[] }>("/api/missions/medallions");
-  check(med.status === 200, `shared medallions: ${med.data.unlocked.join(", ") || "(none earned)"}`);
+  const med = await api<{ unlocked: string[] }>("/api/missions/orbit/medallions");
+  check(med.status === 200, `orbit medallions: ${med.data.unlocked.join(", ") || "(none earned)"}`);
   console.log(`\nplayer ${player}: ${failures ? `${failures} FAILED` : "all passed"}`);
   process.exit(failures ? 1 : 0);
 }

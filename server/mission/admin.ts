@@ -18,6 +18,7 @@ const T = schema.missionTalkTurns;
 const S = schema.missionStandings;
 const AI = schema.aiCalls;
 const ACT = schema.missionActions;
+const D = schema.missionDays;
 
 const n = (v: unknown) => Number(v ?? 0);
 const DAY = 24 * 60 * 60 * 1000;
@@ -68,6 +69,19 @@ export async function missionStats(game: MissionGame) {
     })
     .from(R)
     .where(eq(R.gameId, game));
+  // Progress by day: how many runs reached and finished each day, and the time it took.
+  const days = await q
+    .select({
+      day: D.day,
+      started: count(),
+      finished: sql<number>`count(${D.finishedAt})::int`,
+      avgMinutes: sql<number>`round(coalesce(avg(${D.activeMsEnd} - ${D.activeMsStart}) filter (where ${D.finishedAt} is not null), 0) / 60000.0, 1)::float`,
+    })
+    .from(D)
+    .innerJoin(R, eq(R.id, D.runId))
+    .where(eq(R.gameId, game))
+    .groupBy(D.day)
+    .orderBy(asc(D.day));
   const recent = await q
     .select({ id: R.id, player: U.displayName, status: R.status, phase: R.phase, chapter: R.chapter, updatedAt: R.updatedAt })
     .from(R)
@@ -84,6 +98,7 @@ export async function missionStats(game: MissionGame) {
     activeLast7Days: n(people.recent),
     talkTurns: n(people.talkTurns),
     avgMinutes: n(people.avgMinutes),
+    days: days.map((d) => ({ day: d.day, started: n(d.started), finished: n(d.finished), avgMinutes: Number(d.avgMinutes) })),
     ai: { all: await aiTotals(game), last7Days: await aiTotals(game, new Date(Date.now() - 7 * DAY)) },
     recent,
   };
@@ -98,7 +113,11 @@ export async function missionRuns(
     eq(R.gameId, game),
     status ? eq(R.status, status) : undefined,
     opts.search
-      ? or(ilike(U.displayName, `%${opts.search.replace(/[%_]/g, "")}%`), sql`${R.id}::text = ${opts.search}`)
+      ? or(
+          ilike(U.displayName, `%${opts.search.replace(/[%_]/g, "")}%`),
+          ilike(U.email, `%${opts.search.replace(/[%_]/g, "")}%`),
+          sql`${R.id}::text = ${opts.search}`,
+        )
       : undefined,
     orgFilter(opts.org),
   );
@@ -106,9 +125,11 @@ export async function missionRuns(
     .select({
       id: R.id,
       player: U.displayName,
+      email: U.email,
       org: O.name,
       status: R.status,
       mode: R.mode,
+      daysDone: sql<number>`(select count(${D.finishedAt})::int from ${D} where ${D.runId} = ${R.id})`,
       phase: R.phase,
       chapter: R.chapter,
       leader: R.leader,
@@ -134,7 +155,7 @@ export async function missionRuns(
 /** One run in full: its state (the engine's record), the 1:1 talks, AI use and action mix. */
 export async function missionRunDetail(runId: string) {
   const [row] = await db()
-    .select({ run: R, player: U.displayName, org: O.name })
+    .select({ run: R, player: U.displayName, email: U.email, org: O.name })
     .from(R)
     .innerJoin(U, eq(U.id, R.userId))
     .leftJoin(O, eq(O.id, R.orgId))
@@ -160,10 +181,13 @@ export async function missionRunDetail(runId: string) {
     .from(ACT)
     .where(eq(ACT.runId, runId))
     .groupBy(ACT.type);
+  const days = await db().select().from(D).where(eq(D.runId, runId)).orderBy(asc(D.day));
   const { state, ...run } = row.run;
   return {
     run,
+    days,
     player: row.player,
+    email: row.email,
     org: row.org,
     state,
     talks: talks.map((t) => {
@@ -219,7 +243,9 @@ export async function missionRunsCsv(game: MissionGame) {
     .select({
       runId: R.id,
       player: U.displayName,
+      email: U.email,
       orgCode: O.code,
+      daysFinished: sql<number>`(select count(${D.finishedAt})::int from ${D} where ${D.runId} = ${R.id})`,
       status: R.status,
       mode: R.mode,
       leader: R.leader,
@@ -245,3 +271,45 @@ export async function missionRunsCsv(game: MissionGame) {
   const head = rows.length ? Object.keys(rows[0]) : ["runId"];
   return [head.join(","), ...rows.map((r) => head.map((k) => csvCell(r[k as keyof typeof r])).join(","))].join("\n");
 }
+
+/**
+ * The players of one game: everyone with a run of it, with their email and organisation, how
+ * far they got and how it went. Players are shared by the games; this list is per game.
+ */
+export async function missionPlayers(
+  game: MissionGame,
+  opts: { search?: string | null; org?: number | null; limit: number; offset: number },
+) {
+  const like = opts.search ? `%${opts.search.replace(/[%_]/g, "")}%` : null;
+  const where = and(
+    sql`exists (select 1 from ${R} where ${R.userId} = ${U.id} and ${R.gameId} = ${game})`,
+    like ? or(ilike(U.displayName, like), ilike(U.email, like)) : undefined,
+    opts.org === null || opts.org === undefined ? undefined : opts.org === 0 ? isNull(U.orgId) : eq(U.orgId, opts.org),
+  );
+  const rows = await db()
+    .select({
+      id: U.id,
+      name: U.displayName,
+      email: U.email,
+      org: O.name,
+      runs: sql<number>`(select count(*)::int from ${R} where ${R.userId} = ${U.id} and ${R.gameId} = ${game})`,
+      finished: sql<number>`(select count(*)::int from ${R} where ${R.userId} = ${U.id} and ${R.gameId} = ${game} and ${R.status} = 'complete')`,
+      daysDone: sql<number>`(select count(${D.finishedAt})::int from ${D} join ${R} on ${R.id} = ${D.runId} where ${R.userId} = ${U.id} and ${R.gameId} = ${game})`,
+      lastPlayed: sql<string | null>`(select max(${R.updatedAt}) from ${R} where ${R.userId} = ${U.id} and ${R.gameId} = ${game})`,
+      current: sql<string | null>`(select ${R.id}::text from ${R} where ${R.userId} = ${U.id} and ${R.gameId} = ${game} and ${R.status} = 'active' limit 1)`,
+      currentDay: sql<number | null>`(select ${R.chapter} + 1 from ${R} where ${R.userId} = ${U.id} and ${R.gameId} = ${game} and ${R.status} = 'active' limit 1)`,
+      best: S.outcome,
+      bestObjectives: S.objectives,
+      bestVitals: S.vitals,
+    })
+    .from(U)
+    .leftJoin(O, eq(O.id, U.orgId))
+    .leftJoin(S, and(eq(S.userId, U.id), eq(S.gameId, game)))
+    .where(where)
+    .orderBy(desc(sql`(select max(${R.updatedAt}) from ${R} where ${R.userId} = ${U.id} and ${R.gameId} = ${game})`))
+    .limit(opts.limit)
+    .offset(opts.offset);
+  const [{ total }] = await db().select({ total: count() }).from(U).where(where);
+  return { total: n(total), rows };
+}
+

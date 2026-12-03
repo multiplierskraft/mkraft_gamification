@@ -28,13 +28,13 @@ import {
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { cleanName, loadOrg, loadPlayer, orgCodeFromLink, saveOrg, savePlayer } from "@/lib/game/player";
+import { checkOrgCode, knownDetails, submitDetails, type DetailsError } from "@/lib/game/details";
+import { cleanName, clearPendingOrg, loadOrg, loadPlayer, orgCodeFromLink } from "@/lib/game/player";
 import { cn } from "@/lib/utils";
 
 import { cue } from "./audio";
 import { CAST } from "./cast";
 import { CoachSummary, ReportButton } from "./Coach";
-import { checkOrgCode } from "./sync";
 import { BadgeHex, JournalList, Ring, bondOf } from "./Journey";
 import { Celebration, finishOf } from "./Celebrate";
 import { MENDS, forestOf } from "@/engine/grove/forest";
@@ -382,63 +382,65 @@ const Chip = ({ icon, children }: { icon: React.ReactNode; children: React.React
 );
 
 /**
- * Before the first run: the player's name, for the leaderboard and their report. Asked once
- * per device, and changeable from the level list.
+ * Before the first run: the player's name and email (required) and organisation code (optional;
+ * fixed when they came with an invite link). Players and organisations are shared by every game,
+ * so details given in another game are filled in.
  */
 export function NameStep({ onDone }: { onDone: () => void }) {
   const [name, setName] = useState(() => loadPlayer()?.name ?? "");
+  const [email, setEmail] = useState(() => loadPlayer()?.email ?? "");
   // A code from a join link is fixed: the player joins that organisation and can't change it
   // here. Otherwise the organisation they already joined, which they can change.
   const [linkCode] = useState(() => orgCodeFromLink()?.toUpperCase() ?? null);
   const [org, setOrg] = useState(() => linkCode ?? loadOrg()?.code ?? "");
-  const [orgError, setOrgError] = useState<string | null>(null);
+  const [error, setError] = useState<DetailsError | null>(null);
   const [checking, setChecking] = useState(false);
   // The link's organisation, once checked: its name to show, or "bad" (then the field opens up).
   const [linkOrg, setLinkOrg] = useState<{ code: string; name: string } | "bad" | null>(null);
   useEffect(() => {
-    if (!linkCode) return;
     let live = true;
-    void checkOrgCode(linkCode).then((found) => {
+    // Details given in another game (or on another visit) fill the form.
+    void knownDetails().then((d) => {
       if (!live) return;
-      if (found === "unknown") {
-        setLinkOrg("bad");
-        setOrg("");
-        setOrgError("Your invite link's code isn't valid. Type the code from your facilitator, or leave it blank.");
-      } else if (found !== "offline") setLinkOrg(found);
+      setName((v) => v || d.name);
+      setEmail((v) => v || d.email);
+      if (!linkCode) setOrg((v) => v || d.org);
     });
+    if (linkCode)
+      void checkOrgCode(linkCode).then((found) => {
+        if (!live) return;
+        if (found === "unknown") {
+          setLinkOrg("bad");
+          setOrg("");
+          setError({ field: "org", text: "Your invite link's code isn't valid. Type the code from your facilitator." });
+        } else if (found !== "offline") setLinkOrg(found);
+      });
     return () => {
       live = false;
     };
   }, [linkCode]);
   const locked = !!linkCode && linkOrg !== "bad";
-  const ok = cleanName(name).length > 0 && !checking;
+  const ok = cleanName(name).length > 0 && email.trim().length > 0 && !checking;
   const submit = async () => {
     if (!ok) return;
-    const code = org.trim();
-    setOrgError(null);
-    if (code) {
-      setChecking(true);
-      const found = await checkOrgCode(code);
-      setChecking(false);
-      if (found === "unknown") {
-        setOrgError("We don't know that code. Check it with your facilitator, or leave it blank.");
-        return;
-      }
-      // Offline: the code can't be checked, so the game goes on without it.
-      saveOrg(found === "offline" ? null : found);
-    } else saveOrg(null);
-    savePlayer(name);
+    setError(null);
+    setChecking(true);
+    const bad = await submitDetails({ name, email, org });
+    setChecking(false);
+    if (bad) return setError(bad);
+    clearPendingOrg();
     cue("click");
     onDone();
   };
   const field =
     "w-full rounded-xl border border-white/15 bg-black/30 px-4 py-3 text-lg outline-none focus:border-[#F2B84B]";
+  const bad = (f: DetailsError["field"]) => error?.field === f;
   return (
     <div
       className="absolute inset-0 z-30 grid place-items-center overflow-y-auto p-4"
       style={{ color: C.ivory, background: "rgba(5,18,16,0.82)" }}
       role="dialog"
-      aria-label="Your name"
+      aria-label="Your details"
     >
       <form
         className={cn(panel, "w-full max-w-md p-6")}
@@ -451,20 +453,44 @@ export function NameStep({ onDone }: { onDone: () => void }) {
           Before you begin
         </div>
         <h1 className="mt-2 text-3xl leading-tight" style={serif}>
-          What should the grove call you?
+          Tell the grove who you are
         </h1>
         <p className="mt-2 text-[0.92rem] leading-snug text-white/75">
-          Your name goes on the leaderboard, which updates after every level, and on your report at
-          the end.
+          Your name goes on the leaderboard and your report. Your facilitator uses your email to
+          find your results.
         </p>
+        <label className="mt-4 block text-[0.85rem] text-white/75" htmlFor="det-name">
+          Your name
+        </label>
         <input
+          id="det-name"
           value={name}
           onChange={(e) => setName(e.target.value)}
           autoFocus
+          required
           maxLength={24}
           placeholder="Your name"
-          aria-label="Your name"
-          className={cn(field, "mt-4")}
+          autoComplete="name"
+          aria-invalid={bad("name")}
+          className={cn(field, "mt-1.5", bad("name") && "border-[#F4A497]")}
+        />
+        <label className="mt-4 block text-[0.85rem] text-white/75" htmlFor="det-email">
+          Email
+        </label>
+        <input
+          id="det-email"
+          type="email"
+          value={email}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            if (bad("email")) setError(null);
+          }}
+          required
+          maxLength={254}
+          placeholder="name@company.com"
+          autoComplete="email"
+          aria-invalid={bad("email")}
+          className={cn(field, "mt-1.5", bad("email") && "border-[#F4A497]")}
         />
         <label className="mt-4 block text-[0.85rem] text-white/75" htmlFor="org-code">
           Organisation code {!locked && <span className="text-white/45">(optional)</span>}
@@ -478,34 +504,38 @@ export function NameStep({ onDone }: { onDone: () => void }) {
           onChange={(e) => {
             if (locked) return;
             setOrg(e.target.value.toUpperCase());
-            setOrgError(null);
+            if (bad("org")) setError(null);
           }}
           maxLength={24}
           placeholder="e.g. ACME-24"
           autoComplete="off"
           spellCheck={false}
-          aria-invalid={!!orgError}
+          aria-invalid={bad("org")}
           aria-describedby="org-help"
           className={cn(
             field,
             "mt-1.5 font-mono tracking-wider",
             locked && "cursor-not-allowed border-[#7fd1a3]/40 bg-[#7fd1a3]/10 text-white/80 focus:border-[#7fd1a3]/40",
-            orgError && "border-[#F4A497]",
+            bad("org") && "border-[#F4A497]",
           )}
         />
-        <p id="org-help" className={cn("mt-1.5 text-[0.8rem]", orgError ? "text-[#F4A497]" : locked ? "text-[#bfeec4]" : "text-white/50")}>
-          {orgError ??
-            (locked
-              ? `From your invite link${linkOrg ? `: you're joining ${linkOrg.name}.` : "."}`
-              : "From your facilitator or invite link. Leave it blank if you don't have one.")}
+        <p id="org-help" className={cn("mt-1.5 text-[0.8rem]", locked ? "text-[#bfeec4]" : "text-white/50")}>
+          {locked
+            ? `From your invite link${linkOrg ? `: you're joining ${linkOrg.name}.` : "."}`
+            : "From your facilitator or invite link. Leave it blank if you don't have one."}
         </p>
+        {error && (
+          <p role="alert" className="mt-3 text-[0.88rem] text-[#F4A497]">
+            {error.text}
+          </p>
+        )}
         <button
           type="submit"
           disabled={!ok}
           className="mt-4 flex w-full items-center justify-center gap-2 rounded-full py-3 text-lg text-[#0B2B2B] transition-opacity disabled:opacity-40"
           style={{ ...serif, background: `linear-gradient(180deg, #ffd98a, ${C.amber})` }}
         >
-          {checking ? "Checking the code…" : "Continue"} <ArrowRight className="h-5 w-5" />
+          {checking ? "Checking…" : "Continue"} <ArrowRight className="h-5 w-5" />
         </button>
       </form>
     </div>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
 
-import { clearSave, loadGame, loadMedallionStorage, mergeUnlockedMedallions, saveGame } from "@/components/summit/storage";
+import { clearSave, loadGame, loadMedallionStorage, mergeUnlockedMedallions, saveGame, setStorageWorld } from "@/components/summit/storage";
 import {
   newGame,
   reducer,
@@ -14,8 +14,9 @@ import { gameOfWorld } from "@/engine/summit/sync";
 import { sfx, sound } from "@/components/summit/sound";
 import type { GameState, WorldId } from "@/engine/summit/types";
 
-/** One mission world's game: its state, its browser save and the medallions shared by all worlds. */
+/** One mission world's game: its state, its browser save and its medallions. */
 export function useGame(world: WorldId) {
+  setStorageWorld(world);
   const [state, rawDispatch] = useReducer(reducer, undefined, () => newGame(1, world));
   const [saved, setSaved] = useState<GameState | null>(null);
   const hasSave = Boolean(saved);
@@ -45,8 +46,8 @@ export function useGame(world: WorldId) {
         serverRun.current = r;
         if (r && r.state.phase !== "debrief") setSaved(r.state);
       });
-    // Medallions are shared by every mission game: merge in the ones earned elsewhere.
-    void missionSync.medallions().then((ids) => {
+    // This game's medallions earned on the server (another browser, another session).
+    if (game) void missionSync.medallions(game).then((ids) => {
       if (ids.length) setUnlockedMedallions(mergeUnlockedMedallions(ids).unlocked);
     });
     const stored = loadMedallionStorage();
@@ -150,10 +151,35 @@ export function useGame(world: WorldId) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.phase]);
 
-  // Active-play timer (pauses when the tab is hidden).
+  // A facilitator's pause (admin Live tab), asked every 4 s while a mission is on screen.
+  const [paused, setPaused] = useState<"all" | "org" | "you" | null>(null);
+  const pausedRef = useRef(false);
+  const inMission = state.phase !== "title" && state.phase !== "debrief";
+  useEffect(() => {
+    if (!game || !inMission) {
+      pausedRef.current = false;
+      setPaused(null);
+      return;
+    }
+    let live = true;
+    const ask = async () => {
+      const r = await missionSync.control(game);
+      if (!live || !r) return;
+      pausedRef.current = r.paused;
+      setPaused(r.paused ? (r.by ?? "you") : null);
+    };
+    void ask();
+    const id = setInterval(ask, 4000);
+    return () => {
+      live = false;
+      clearInterval(id);
+    };
+  }, [game, inMission]);
+
+  // Active-play timer (stops when the tab is hidden or play is paused).
   useEffect(() => {
     const id = setInterval(() => {
-      if (document.visibilityState !== "visible") return;
+      if (document.visibilityState !== "visible" || pausedRef.current) return;
       rawDispatch({ type: "TICK", ms: 1000 });
       missionSync.push({ type: "TICK", ms: 1000 });
     }, 1000);
@@ -198,6 +224,7 @@ export function useGame(world: WorldId) {
   return {
     state,
     dispatch,
+    paused,
     hasSave,
     saved,
     resume,

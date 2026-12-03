@@ -3,7 +3,7 @@
  * Prototype storage — no account or server. The shape is versioned so a cloud sync can
  * read the same records later.
  */
-import { clearMedallionStorage } from "@/components/summit/storage";
+import { clearMedallionStorage, storageWorld } from "@/components/summit/storage";
 import {
   expeditionHealth,
   fingerprint,
@@ -104,7 +104,9 @@ export function loadProfile(): ProfileRun[] {
       recognitions: [],
       objectivesMet: 0,
     }));
-  return [...runs, ...migrated].sort((a, b) => b.endedAt - a.endedAt);
+  // Each game has its own profile: only this world's missions.
+  const world = storageWorld();
+  return [...runs, ...migrated].filter((r) => r.world === world).sort((a, b) => b.endedAt - a.endedAt);
 }
 
 function save(runs: ProfileRun[]) {

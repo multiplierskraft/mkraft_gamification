@@ -10,7 +10,7 @@ import { randomInt } from "node:crypto";
 
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 
-import { expeditionHealth, newGame, reducer, W, type GameAction } from "@/engine/summit/engine";
+import { chapterOf, expeditionHealth, newGame, reducer, W, type GameAction } from "@/engine/summit/engine";
 import { moveById } from "@/engine/summit/moves";
 import { checksum, MISSION_GAMES, type MissionGame, type WireAction } from "@/engine/summit/sync";
 import type { GameState } from "@/engine/summit/types";
@@ -22,13 +22,14 @@ import type { Player } from "@/server/grove/identity";
 const R = schema.missionRuns;
 const A = schema.missionActions;
 const T = schema.missionTalkTurns;
+const D = schema.missionDays;
 type Row = typeof R.$inferSelect;
 
 /** Limits that keep one browser from flooding the database. */
 const MAX_BATCH = 200;
 const MAX_ACTIONS_PER_RUN = 6_000;
 const MAX_ACTION_BYTES = 8_000;
-/** How far a batch's TICKs may run ahead of the server's clock. */
+/** How far the run's play clock may run ahead of the wall clock since it started. */
 const TICK_SLACK_MS = 15_000;
 
 const SYNCED = new Set<string>([
@@ -227,15 +228,23 @@ export async function applyBatch(me: Player, runId: string, seq: number, wire: u
   let s = row.state as unknown as GameState;
   const before = new Set(s.medallions ?? []);
   const usedTalk = new Set<string>();
-  const tickBudget = { ms: Date.now() - row.updatedAt.getTime() + TICK_SLACK_MS };
+  // Play time can't exceed the time since the run started. (Not since the last batch: a queue
+  // sent after an outage arrives in several batches, close together, carrying minutes of play.)
+  const tickBudget = { ms: Math.max(0, Date.now() - row.startedAt.getTime() + TICK_SLACK_MS - (s.activeMs ?? 0)) };
   const kept: { type: string; payload: Record<string, unknown> }[] = [];
   let openMeeting = row.openMeeting;
+  // Progress by day (mission_days): a day starts at its plan and ends at its journal.
+  const dayStarts = new Map<number, number>();
+  const dayEnds = new Map<number, typeof D.$inferInsert>();
   for (const a of wire as WireAction[]) {
     const act = await trusted(a, s, row, usedTalk, tickBudget);
     if (!act) continue;
     const next = reducer(s, act);
     if (act.type === "START_MEETING" && next !== s) openMeeting = act.char;
     else if (act.type === "END_MEETING" || next.phase !== "play") openMeeting = null;
+    if (next.phase === "plan" && (s.phase !== "plan" || s.chapter !== next.chapter))
+      dayStarts.set(next.chapter, Math.round(next.activeMs));
+    if (next.phase === "journal" && s.phase !== "journal") dayEnds.set(next.chapter, dayEndOf(row.id, next));
     s = next;
     kept.push({ type: act.type, payload: act as unknown as Record<string, unknown> });
   }
@@ -268,6 +277,17 @@ export async function applyBatch(me: Player, runId: string, seq: number, wire: u
       await tx.insert(A).values(kept.map((k, i) => ({ runId: row.id, seq: row.actionCount + i, ...k })));
     if (usedTalk.size)
       await tx.update(T).set({ used: true }).where(inArray(T.id, [...usedTalk]));
+    for (const [day, activeMsStart] of dayStarts)
+      await tx.insert(D).values({ runId: row.id, day, startedAt: now, activeMsStart }).onConflictDoNothing();
+    for (const [, end] of dayEnds) {
+      const set: Partial<typeof end> = { ...end, finishedAt: now };
+      delete set.runId;
+      delete set.day;
+      await tx
+        .insert(D)
+        .values({ ...end, finishedAt: now, startedAt: now })
+        .onConflictDoUpdate({ target: [D.runId, D.day], set });
+    }
     if (earned.length)
       await tx
         .insert(schema.missionMedallions)
@@ -299,10 +319,29 @@ export async function applyBatch(me: Player, runId: string, seq: number, wire: u
 }
 
 /** Every medallion this player has earned in any mission game (they are shared). */
-export async function medallionsOf(me: Player) {
+/** What a day's row records when the day ends (its journal opens). */
+function dayEndOf(runId: string, s: GameState): typeof D.$inferInsert {
+  const results = s.plans?.[s.chapter]?.results ?? [];
+  const choices = chapterOf(s)
+    .crises.map((id) => s.crisisChoices[id])
+    .filter(Boolean);
+  return {
+    runId,
+    day: s.chapter,
+    activeMsEnd: Math.round(s.activeMs),
+    metrics: { ...s.metrics },
+    objectivesMet: s.objectivesMet.length,
+    crisisChoice: choices.join(",") || null,
+    jobsDone: results.filter((r) => r.result !== "slip").length,
+    jobsSlipped: results.filter((r) => r.result === "slip").length,
+  };
+}
+
+export async function medallionsOf(me: Player, game: MissionGame) {
+  const M = schema.missionMedallions;
   const rows = await db()
-    .select({ id: schema.missionMedallions.medallionId })
-    .from(schema.missionMedallions)
-    .where(eq(schema.missionMedallions.userId, me.id));
+    .select({ id: M.medallionId })
+    .from(M)
+    .where(and(eq(M.userId, me.id), eq(M.gameId, game)));
   return rows.map((r) => r.id);
 }

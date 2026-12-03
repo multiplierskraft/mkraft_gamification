@@ -52,6 +52,7 @@ type MStats = {
   activeLast7Days: number;
   talkTurns: number;
   avgMinutes: number;
+  days: { day: number; started: number; finished: number; avgMinutes: number }[];
   ai: { all: AiTotals; last7Days: AiTotals };
   recent: { id: string; player: string; status: string; phase: string; chapter: number; updatedAt: string }[];
 };
@@ -135,6 +136,34 @@ export function MissionOverview({ game, openRun }: { game: MissionGame; openRun:
         </Card>
       </div>
 
+      <Card title="Progress by day" right={<span className="text-xs text-white/45">Runs that reached each day, and finished it</span>}>
+        {data.days.length ? (
+          <Table head={["Day", "Reached", "Finished", "Finished share", "Average time in the day"]}>
+            {data.days.map((d) => (
+              <tr key={d.day}>
+                <Td>
+                  {w.chapters[d.day]?.day.split(" · ")[0] ?? `Day ${d.day + 1}`}
+                  <span className="ml-2 text-white/45">{w.chapters[d.day]?.title}</span>
+                </Td>
+                <Td>{d.started}</Td>
+                <Td>{d.finished}</Td>
+                <Td>
+                  <div className="flex items-center gap-2">
+                    <div className="h-1.5 w-24 rounded-full bg-white/10">
+                      <div className="h-full rounded-full bg-[#bfeec4]/70" style={{ width: pct(d.finished, d.started) }} />
+                    </div>
+                    <span className="text-white/60">{pct(d.finished, d.started)}</span>
+                  </div>
+                </Td>
+                <Td className="text-white/70">{d.finished ? `${d.avgMinutes} min` : "—"}</Td>
+              </tr>
+            ))}
+          </Table>
+        ) : (
+          <p className="text-sm text-white/45">No days played yet.</p>
+        )}
+      </Card>
+
       <Card title="Latest activity">
         <Table head={["Updated", "Player", "Status", "Where", ""]}>
           {data.recent.map((r) => (
@@ -161,7 +190,9 @@ export function MissionOverview({ game, openRun }: { game: MissionGame; openRun:
 type MRunRow = {
   id: string;
   player: string;
+  email: string | null;
   org: string | null;
+  daysDone: number;
   status: string;
   mode: string;
   phase: string;
@@ -175,17 +206,30 @@ type MRunRow = {
   finishedAt: string | null;
 };
 
+/** How many of the mission's days a run finished, as dots. */
+function DayDots({ done, total }: { done: number; total: number }) {
+  return (
+    <span className="inline-flex items-center gap-1" title={`${done} of ${total} days finished`}>
+      {Array.from({ length: total }, (_, i) => (
+        <span key={i} className={cx("h-2 w-2 rounded-full", i < done ? "bg-[#bfeec4]" : "bg-white/15")} />
+      ))}
+    </span>
+  );
+}
+
 export function MissionRuns({
   game,
   search: initial,
+  org: initialOrg = "",
   openRun,
 }: {
   game: MissionGame;
   search: string;
+  org?: string;
   openRun: (id: string) => void;
 }) {
   const [status, setStatus] = useState("");
-  const [org, setOrg] = useState("");
+  const [org, setOrg] = useState(initialOrg);
   const [q, setQ] = useState(initial);
   const [search, setSearch] = useState(initial);
   const [offset, setOffset] = useState(0);
@@ -228,7 +272,7 @@ export function MissionRuns({
               setOrg(v);
             }}
           />
-          <input className={inputCls} placeholder="Player name or run id" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className={inputCls} placeholder="Name, email or run id" value={q} onChange={(e) => setQ(e.target.value)} />
           <Button type="submit">Search</Button>
         </form>
       }
@@ -243,6 +287,7 @@ export function MissionRuns({
               "Player",
               "Organisation",
               "Status",
+              "Progress",
               "Where",
               ...(hasLeaders ? [worldOf(game).leaderTitle ?? "Leader"] : []),
               "Outcome",
@@ -257,9 +302,13 @@ export function MissionRuns({
                 <Td>
                   {r.player}
                   {r.mode === "crew" && <span className="ml-2 text-xs text-white/45">crew</span>}
+                  {r.email && <div className="text-xs text-white/45">{r.email}</div>}
                 </Td>
                 <Td className="text-white/70">{r.org ?? <span className="text-white/35">—</span>}</Td>
                 <Td>{STATUS_LABEL[r.status]}</Td>
+                <Td>
+                  <DayDots done={r.daysDone} total={worldOf(game).chapters.length} />
+                </Td>
                 <Td className="whitespace-nowrap text-white/70">
                   Day {r.chapter + 1} · {r.phase.replace("_", " ")}
                 </Td>
@@ -293,9 +342,23 @@ type Talk = {
   at: string;
   reply: { text: string; tip: string; tags: { label: string; category: string }[] };
 };
+type MDay = {
+  day: number;
+  startedAt: string;
+  finishedAt: string | null;
+  activeMsStart: number;
+  activeMsEnd: number | null;
+  metrics: Record<MetricKey, number> | null;
+  objectivesMet: number | null;
+  crisisChoice: string | null;
+  jobsDone: number | null;
+  jobsSlipped: number | null;
+};
 type MDetail = {
   run: MRunRow & { gameId: MissionGame; seed: number; updatedAt: string };
+  days: MDay[];
   player: string;
+  email: string | null;
   org: string | null;
   state: GameState;
   talks: Talk[];
@@ -311,6 +374,30 @@ function Tile({ label, value }: { label: string; value: React.ReactNode }) {
       <div className="text-xs text-white/45">{label}</div>
       <div className="font-semibold">{value}</div>
     </div>
+  );
+}
+
+/** The player's report as a PDF: the same one they download from their debrief. */
+function ReportButton({ d }: { d: MDetail }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      kind="primary"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          const { downloadMissionReport } = await import("@/components/summit/report");
+          await downloadMissionReport(d.state, d.player);
+        } catch (e) {
+          window.alert((e as Error).message);
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      {busy ? "Preparing…" : "Download report (PDF)"}
+    </Button>
   );
 }
 
@@ -333,9 +420,11 @@ export function MissionRunDetail({ id, onClose }: { id: string; onClose: () => v
               {data?.player ?? "…"}
               {data?.org && <span className="ml-2 text-sm font-normal text-white/55">{data.org}</span>}
             </h2>
+            {data?.email && <div className="text-sm text-white/55">{data.email}</div>}
             <div className="font-mono text-xs text-white/40">{id}</div>
           </div>
           <div className="flex flex-wrap gap-2">
+            {data && <ReportButton d={data} />}
             {data && <Button onClick={() => saveJson(data, `${data.run.gameId}-run-${id.slice(0, 8)}.json`)}>Download JSON</Button>}
             {data?.run.status === "active" && (
               <Button
@@ -405,6 +494,44 @@ function RunBody({
         Started {when(d.run.startedAt)} · last move {when(d.run.updatedAt)}
         {d.run.finishedAt && ` · finished ${when(d.run.finishedAt)}`} · hints used {s.hintsUsed ?? 0} · seed {d.run.seed}
       </p>
+
+      <Card title="Progress by day">
+        <Table head={["Day", "Status", "Time in the day", "Jobs", "Objectives (so far)", "Crisis call", "Vitals at the end"]}>
+          {w.chapters.map((ch) => {
+            const r = d.days.find((x) => x.day === ch.index);
+            const crisis = r?.crisisChoice
+              ?.split(",")
+              .map((o) => w.crises.flatMap((c) => c.options).find((x) => x.id === o)?.label ?? o)
+              .join(", ");
+            return (
+              <tr key={ch.index}>
+                <Td className="whitespace-nowrap">
+                  {ch.day.split(" · ")[0]}
+                  <div className="text-xs text-white/45">{ch.title}</div>
+                </Td>
+                <Td>
+                  {!r ? (
+                    <span className="text-white/35">not reached</span>
+                  ) : r.finishedAt ? (
+                    <span className="text-[#bfeec4]">finished</span>
+                  ) : (
+                    <span className="text-[#F2B84B]">in progress</span>
+                  )}
+                </Td>
+                <Td className="whitespace-nowrap text-white/70">
+                  {r?.activeMsEnd != null ? fmtDuration(r.activeMsEnd - r.activeMsStart) : r ? fmtDuration(Math.max(0, s.activeMs - r.activeMsStart)) : "—"}
+                </Td>
+                <Td className="text-white/70">{r?.jobsDone != null ? `${r.jobsDone} done · ${r.jobsSlipped} slipped` : "—"}</Td>
+                <Td>{r?.objectivesMet ?? "—"}</Td>
+                <Td className="text-white/70">{crisis ?? "—"}</Td>
+                <Td className="whitespace-nowrap text-xs text-white/60">
+                  {r?.metrics ? (Object.keys(w.metrics) as MetricKey[]).map((m) => `${w.metrics[m].short} ${Math.round(r.metrics![m])}`).join(" · ") : "—"}
+                </Td>
+              </tr>
+            );
+          })}
+        </Table>
+      </Card>
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Card title="Vitals">
@@ -699,3 +826,110 @@ export function MissionExport({ game }: { game: MissionGame }) {
     </Card>
   );
 }
+
+// ── Players ──────────────────────────────────────────────────────────────────
+
+type MPlayerRow = {
+  id: string;
+  name: string;
+  email: string | null;
+  org: string | null;
+  runs: number;
+  finished: number;
+  daysDone: number;
+  lastPlayed: string | null;
+  current: string | null;
+  currentDay: number | null;
+  best: string | null;
+  bestObjectives: number | null;
+  bestVitals: number | null;
+};
+
+/** The players of one mission game (players are shared by the games; this list is per game). */
+export function MissionPlayers({
+  game,
+  showRuns,
+  openRun,
+}: {
+  game: MissionGame;
+  showRuns: (name: string) => void;
+  openRun: (id: string) => void;
+}) {
+  const [q, setQ] = useState("");
+  const [search, setSearch] = useState("");
+  const [org, setOrg] = useState("");
+  const [offset, setOffset] = useState(0);
+  const limit = 50;
+  const { data, last, error } = useAdmin<{ total: number; rows: MPlayerRow[] }>(
+    `/missions/${game}/players?q=${encodeURIComponent(search)}&org=${org}&limit=${limit}&offset=${offset}`,
+  );
+  const shown = data ?? last;
+  return (
+    <Card
+      title={`${GAME_NAMES[game]}: players`}
+      right={
+        <form
+          className="flex flex-wrap gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setOffset(0);
+            setSearch(q.trim());
+          }}
+        >
+          <OrgPicker
+            value={org}
+            onChange={(v) => {
+              setOffset(0);
+              setOrg(v);
+            }}
+          />
+          <input className={inputCls} placeholder="Name or email" value={q} onChange={(e) => setQ(e.target.value)} />
+          <Button type="submit">Search</Button>
+        </form>
+      }
+    >
+      {!shown ? (
+        <Loading error={error} />
+      ) : shown.rows.length === 0 ? (
+        <p className="text-sm text-white/50">Nobody has played {GAME_NAMES[game]} yet{search || org ? " with these filters" : ""}.</p>
+      ) : (
+        <>
+          <Table head={["Name", "Email", "Organisation", "Runs", "Days finished", "Now", "Best result", "Last played", ""]}>
+            {shown.rows.map((p) => (
+              <tr key={p.id}>
+                <Td>{p.name}</Td>
+                <Td className="text-white/70">{p.email ?? <span className="text-white/35">—</span>}</Td>
+                <Td className="text-white/70">{p.org ?? <span className="text-white/35">—</span>}</Td>
+                <Td>
+                  {p.runs}
+                  {p.finished > 0 && <span className="ml-1 text-xs text-white/45">({p.finished} finished)</span>}
+                </Td>
+                <Td>{p.daysDone}</Td>
+                <Td className="whitespace-nowrap">
+                  {p.current ? (
+                    <button className="text-[#bfeec4] hover:underline" onClick={() => openRun(p.current!)}>
+                      Day {p.currentDay} →
+                    </button>
+                  ) : (
+                    <span className="text-white/35">—</span>
+                  )}
+                </Td>
+                <Td className="text-white/70">
+                  {p.best ? `${outcomeTitle(game, p.best)} · ${p.bestObjectives} obj · health ${p.bestVitals}` : "—"}
+                </Td>
+                <Td className="whitespace-nowrap text-white/60">{when(p.lastPlayed)}</Td>
+                <Td>
+                  <Button kind="quiet" onClick={() => showRuns(p.email ?? p.name)}>
+                    Runs
+                  </Button>
+                </Td>
+              </tr>
+            ))}
+          </Table>
+          <Pager total={shown.total} offset={offset} limit={limit} onChange={setOffset} />
+        </>
+      )}
+    </Card>
+  );
+}
+

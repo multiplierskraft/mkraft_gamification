@@ -32,13 +32,35 @@ const PAUSE_SLACK_MS = 15_000;
 
 type Scope = "all" | "org" | "user";
 
-/** Pauses that apply to this player now or in a time range: everyone's, their org's, theirs. */
-const appliesTo = (userId: string, orgId: number | null) =>
-  or(
-    eq(PW.scope, "all"),
-    orgId !== null ? and(eq(PW.scope, "org"), eq(PW.orgId, orgId)) : undefined,
-    and(eq(PW.scope, "user"), eq(PW.userId, userId)),
+/** The games a facilitator can pause; each is paused on its own. */
+const GAMES = ["grove", "summit", "orbit"] as const;
+export type LiveGame = (typeof GAMES)[number];
+export const liveGame = (g: unknown): LiveGame => (GAMES.find((x) => x === g) ?? "grove");
+
+/** Pauses of this game that apply to this player: everyone's, their org's, theirs. */
+const appliesTo = (userId: string, orgId: number | null, game: LiveGame = "grove") =>
+  and(
+    eq(PW.gameId, game),
+    or(
+      eq(PW.scope, "all"),
+      orgId !== null ? and(eq(PW.scope, "org"), eq(PW.orgId, orgId)) : undefined,
+      and(eq(PW.scope, "user"), eq(PW.userId, userId)),
+    ),
   );
+
+const byOf = (scopes: string[]) =>
+  scopes.includes("all") ? "all" : scopes.includes("org") ? "org" : scopes.length ? "you" : null;
+
+/** For a mission game's browser: is play paused for this player, and was their run ended? */
+export async function missionControlFor(me: Player, game: "summit" | "orbit") {
+  const [u] = await db().select({ orgId: U.orgId }).from(U).where(eq(U.id, me.id)).limit(1);
+  const open = await db()
+    .select({ scope: PW.scope })
+    .from(PW)
+    .where(and(isNull(PW.endedAt), appliesTo(me.id, u?.orgId ?? null, game)));
+  const scopes = open.map((p) => p.scope);
+  return { paused: scopes.length > 0, by: byOf(scopes) };
+}
 
 /** For the player's browser: is play paused for them, and how much extra time this attempt has. */
 export async function controlFor(me: Player, attemptId: string | null) {
@@ -64,7 +86,7 @@ export async function controlFor(me: Player, attemptId: string | null) {
   const scopes = open.map((p) => p.scope);
   return {
     paused: scopes.length > 0,
-    by: scopes.includes("all") ? "all" : scopes.includes("org") ? "org" : scopes.length ? "you" : null,
+    by: byOf(scopes),
     extraMs,
     ended,
   };
@@ -103,17 +125,19 @@ export async function limitsFor(
 
 // ── Admin ────────────────────────────────────────────────────────────────────
 
-function target(input: unknown): { scope: Scope; orgId: number | null; userId: string | null } {
-  const b = (input ?? {}) as { scope?: unknown; orgId?: unknown; userId?: unknown };
-  if (b.scope === "all") return { scope: "all", orgId: null, userId: null };
-  if (b.scope === "org" && Number.isInteger(b.orgId)) return { scope: "org", orgId: b.orgId as number, userId: null };
+function target(input: unknown): { scope: Scope; orgId: number | null; userId: string | null; gameId: LiveGame } {
+  const b = (input ?? {}) as { scope?: unknown; orgId?: unknown; userId?: unknown; game?: unknown };
+  const gameId = liveGame(b.game);
+  if (b.scope === "all") return { scope: "all", orgId: null, userId: null, gameId };
+  if (b.scope === "org" && Number.isInteger(b.orgId)) return { scope: "org", orgId: b.orgId as number, userId: null, gameId };
   if (b.scope === "user" && typeof b.userId === "string" && /^[0-9a-f-]{36}$/i.test(b.userId))
-    return { scope: "user", orgId: null, userId: b.userId };
+    return { scope: "user", orgId: null, userId: b.userId, gameId };
   throw new HttpError(400, "Send { scope: 'all' }, { scope: 'org', orgId } or { scope: 'user', userId }.");
 }
 
 const sameTarget = (t: ReturnType<typeof target>) =>
   and(
+    eq(PW.gameId, t.gameId),
     eq(PW.scope, t.scope),
     t.orgId !== null ? eq(PW.orgId, t.orgId) : isNull(PW.orgId),
     t.userId !== null ? eq(PW.userId, t.userId) : isNull(PW.userId),
@@ -149,16 +173,44 @@ export async function giveExtraTime(input: unknown) {
   return { extraMs: a.extraMs };
 }
 
-/** What the Live tab shows: open pauses, and everyone playing a level right now. */
-export async function liveState() {
+/** What the Live tab shows for one game: open pauses, and everyone playing it right now. */
+export async function liveState(game: LiveGame = "grove") {
   const pauses = await db()
     .select({ id: PW.id, scope: PW.scope, orgId: PW.orgId, userId: PW.userId, startedAt: PW.startedAt, org: O.name, player: U.displayName })
     .from(PW)
     .leftJoin(O, eq(O.id, PW.orgId))
     .leftJoin(U, eq(U.id, PW.userId))
-    .where(isNull(PW.endedAt))
+    .where(and(isNull(PW.endedAt), eq(PW.gameId, game)))
     .orderBy(desc(PW.startedAt));
   const since = new Date(Date.now() - 3 * 60 * 60 * 1000);
+  const paused = (p: { userId: string; orgId: number | null }) =>
+    pauses.some((w) => w.scope === "all" || (w.scope === "org" && w.orgId === p.orgId) || (w.scope === "user" && w.userId === p.userId));
+  const pausedSelf = (userId: string) => pauses.some((w) => w.scope === "user" && w.userId === userId);
+  if (game !== "grove") {
+    // Mission games: every run in progress that moved in the last 3 hours.
+    const M = schema.missionRuns;
+    const runs = await db()
+      .select({
+        runId: M.id,
+        chapter: M.chapter,
+        phase: M.phase,
+        startedAt: M.startedAt,
+        lastEventAt: M.updatedAt,
+        userId: U.id,
+        player: U.displayName,
+        orgId: U.orgId,
+        org: O.name,
+      })
+      .from(M)
+      .innerJoin(U, eq(U.id, M.userId))
+      .leftJoin(O, eq(O.id, U.orgId))
+      .where(and(eq(M.gameId, game), eq(M.status, "active"), gt(M.updatedAt, since)))
+      .orderBy(desc(M.updatedAt));
+    return {
+      pauses,
+      playing: runs.map((r) => ({ ...r, attemptId: r.runId, level: r.chapter + 1, extraMs: 0, paused: paused(r), pausedSelf: pausedSelf(r.userId) })),
+    };
+  }
   const playing = await db()
     .select({
       attemptId: A.id,
@@ -177,11 +229,9 @@ export async function liveState() {
     .leftJoin(O, eq(O.id, U.orgId))
     .where(and(eq(A.status, "in_progress"), gt(A.startedAt, since)))
     .orderBy(desc(A.startedAt));
-  const paused = (p: { userId: string; orgId: number | null }) =>
-    pauses.some((w) => w.scope === "all" || (w.scope === "org" && w.orgId === p.orgId) || (w.scope === "user" && w.userId === p.userId));
   return {
     pauses,
-    playing: playing.map((p) => ({ ...p, paused: paused(p), pausedSelf: pauses.some((w) => w.scope === "user" && w.userId === p.userId) })),
+    playing: playing.map((p) => ({ ...p, paused: paused(p), pausedSelf: pausedSelf(p.userId) })),
   };
 }
 

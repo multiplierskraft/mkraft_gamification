@@ -19,11 +19,17 @@ const U = schema.users;
 const R = schema.groveRuns;
 
 /** A run under way belongs to the organisation the player is in now (the name screen comes after a run starts). */
-const moveActiveRuns = (me: Player, orgId: number | null) =>
-  db()
+const moveActiveRuns = async (me: Player, orgId: number | null) => {
+  await db()
     .update(R)
     .set({ orgId })
     .where(and(eq(R.userId, me.id), eq(R.status, "active")));
+  const M = schema.missionRuns;
+  await db()
+    .update(M)
+    .set({ orgId })
+    .where(and(eq(M.userId, me.id), eq(M.status, "active")));
+};
 
 /** How codes are written: upper case letters, digits and single dashes, 3 to 24 long. */
 export function normCode(raw: unknown): string | null {
@@ -70,18 +76,34 @@ export async function setOrg(me: Player, code: unknown) {
   return { code: o.code, name: o.name };
 }
 
-/** Every organisation, with how many players and runs it has. */
-export async function listOrgs() {
+/**
+ * Every organisation with its numbers for one game: players who played it, runs and finished
+ * runs. Organisations are shared by all games; the numbers are not.
+ */
+export async function listOrgsFor(game: string) {
+  if (game === "grove") {
+    return db()
+      .select({
+        id: O.id,
+        code: O.code,
+        name: O.name,
+        createdAt: O.createdAt,
+        players: sql<number>`(select count(distinct r.user_id)::int from grove_runs r where r.org_id = organizations.id)`,
+        runs: sql<number>`(select count(*)::int from grove_runs r where r.org_id = organizations.id)`,
+        finished: sql<number>`(select count(*)::int from grove_runs r where r.org_id = organizations.id and r.status = 'complete')`,
+      })
+      .from(O)
+      .orderBy(asc(O.name));
+  }
   return db()
     .select({
       id: O.id,
       code: O.code,
       name: O.name,
       createdAt: O.createdAt,
-      // Written out in full: in a one-table select, column names would lose their table.
-      players: sql<number>`(select count(*)::int from users u where u.org_id = organizations.id)`,
-      runs: sql<number>`(select count(*)::int from grove_runs r where r.org_id = organizations.id)`,
-      finished: sql<number>`(select count(*)::int from grove_runs r where r.org_id = organizations.id and r.status = 'complete')`,
+      players: sql<number>`(select count(distinct r.user_id)::int from mission_runs r where r.org_id = organizations.id and r.game_id = ${game})`,
+      runs: sql<number>`(select count(*)::int from mission_runs r where r.org_id = organizations.id and r.game_id = ${game})`,
+      finished: sql<number>`(select count(*)::int from mission_runs r where r.org_id = organizations.id and r.game_id = ${game} and r.status = 'complete')`,
     })
     .from(O)
     .orderBy(asc(O.name));

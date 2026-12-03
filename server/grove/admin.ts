@@ -72,7 +72,8 @@ export async function stats() {
   const q = db();
   const since = new Date(Date.now() - 7 * DAY);
   const [[players], [active7], runs, endings, levels, attempts, quality, recent] = await Promise.all([
-    q.select({ n: count() }).from(U),
+    // The Grove's players: people with a Grove run (the other games count their own).
+    q.select({ n: sql<number>`count(distinct ${R.userId})::int` }).from(R),
     q
       .select({ n: sql<number>`count(distinct ${R.userId})::int` })
       .from(A)
@@ -150,14 +151,18 @@ const orgFilter = (col: typeof U.orgId | typeof R.orgId, org: number | null | un
 
 export async function players(search: string, limit: number, offset: number, org?: number | null) {
   const q = db();
+  const like = `%${search.replace(/[%_]/g, "")}%`;
   const where = and(
-    search ? ilike(U.displayName, `%${search.replace(/[%_]/g, "")}%`) : undefined,
+    // The Grove's players only: the other games have their own Players tab.
+    sql`exists (select 1 from ${R} where ${R.userId} = ${U.id})`,
+    search ? or(ilike(U.displayName, like), ilike(U.email, like)) : undefined,
     orgFilter(U.orgId, org),
   );
   const rows = await q
     .select({
       id: U.id,
       name: U.displayName,
+      email: U.email,
       org: O.name,
       orgCode: O.code,
       createdAt: U.createdAt,

@@ -57,6 +57,13 @@
       "when": 1796301677129,
       "tag": "0007_open_meeting",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796306659914,
+      "tag": "0008_game_separation",
+      "breakpoints": true
     }
   ]
 }

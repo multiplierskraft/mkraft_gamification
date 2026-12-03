@@ -2,7 +2,8 @@
 
 /**
  * The admin screen: sign in with ADMIN_TOKEN, pick a game (the Grove, the Summit Window or
- * Orbital Horizon), then that game's tabs. Players and Organisations are shared by all games.
+ * Orbital Horizon), then that game's tabs. Every tab shows only the picked game's data. Players
+ * and organisations themselves are shared by the games (one organisation code works in all).
  */
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -12,7 +13,15 @@ import { BrandMark } from "@/components/Brand";
 import { AdminError, adminApi, tokenStore } from "./api";
 import { ContentEditor, Versions } from "./content";
 import { Live } from "./live";
-import { GAME_NAMES, MissionBoard, MissionExport, MissionOverview, MissionRunDetail, MissionRuns } from "./missions";
+import {
+  GAME_NAMES,
+  MissionBoard,
+  MissionExport,
+  MissionOverview,
+  MissionPlayers,
+  MissionRunDetail,
+  MissionRuns,
+} from "./missions";
 import { Orgs } from "./orgs";
 import { RunDetail, Runs } from "./runs";
 import { Answers, Exports, Leaderboard, Overview, Players } from "./tabs";
@@ -40,8 +49,9 @@ const GAMES: [Game, string][] = [
 ];
 const MISSION_TABS = [
   ["overview", "Overview"],
-  ["runs", "Runs"],
+  ["live", "Live"],
   ["players", "Players"],
+  ["runs", "Runs"],
   ["orgs", "Organisations"],
   ["leaderboard", "Leaderboard"],
   ["export", "Export"],
@@ -151,6 +161,7 @@ export function AdminApp() {
                 const g = e.target.value as Game;
                 setGame(g);
                 setRunSearch("");
+                setRunOrg("");
                 if (g !== "grove" && !MISSION_TABS.some(([id]) => id === tab)) setTab("overview");
               }}
             >
@@ -195,13 +206,25 @@ export function AdminApp() {
       <main className="mx-auto max-w-7xl px-5 py-6">
         {mission && tab === "overview" && <MissionOverview key={mission} game={mission} openRun={setMissionRun} />}
         {mission && tab === "runs" && (
-          <MissionRuns key={`${mission}|${runSearch}`} game={mission} search={runSearch} openRun={setMissionRun} />
+          <MissionRuns key={`${mission}|${runSearch}|${runOrg}`} game={mission} search={runSearch} org={runOrg} openRun={setMissionRun} />
+        )}
+        {mission && tab === "players" && (
+          <MissionPlayers
+            key={mission}
+            game={mission}
+            openRun={setMissionRun}
+            showRuns={(who) => {
+              setRunSearch(who);
+              setRunOrg("");
+              setTab("runs");
+            }}
+          />
         )}
         {mission && tab === "leaderboard" && <MissionBoard key={mission} game={mission} openRun={setMissionRun} />}
         {mission && tab === "export" && <MissionExport game={mission} />}
         {!mission && tab === "overview" && <Overview openRun={setRun} />}
-        {!mission && tab === "live" && <Live />}
-        {tab === "players" && (
+        {tab === "live" && <Live key={game} game={game} />}
+        {!mission && tab === "players" && (
           <Players
             showRuns={(name) => {
               setRunSearch(name);
@@ -213,6 +236,8 @@ export function AdminApp() {
         {!mission && tab === "runs" && <Runs key={`${runSearch}|${runOrg}`} search={runSearch} org={runOrg} openRun={setRun} />}
         {tab === "orgs" && (
           <Orgs
+            key={game}
+            game={game}
             showRuns={(id) => {
               setRunSearch("");
               setRunOrg(String(id));

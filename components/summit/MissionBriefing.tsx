@@ -1,4 +1,12 @@
-import { AlertTriangle, ArrowLeft, ArrowRight, Flag, Lock, Sparkles, Users } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  Flag,
+  Lock,
+  Sparkles,
+  Users,
+} from "lucide-react";
 import { metricIcon } from "@/components/summit/icons";
 import { useEffect, useState, type ReactNode } from "react";
 
@@ -29,7 +37,13 @@ const delay = (s: number) => ({ animationDelay: `${s}s` });
  * The animated mission briefing: six short scenes over the live 3D world.
  * Plays before every new mission; replayable from the pause menu.
  */
-export function MissionBriefing({ onDone, doneLabel }: { onDone: () => void; doneLabel?: string }) {
+export function MissionBriefing({
+  onDone,
+  doneLabel,
+}: {
+  onDone: () => void;
+  doneLabel?: string;
+}) {
   const w = useWorld();
   const [i, setI] = useState(0);
   const [lvl, setLvl] = useState(0);
@@ -87,14 +101,21 @@ export function MissionBriefing({ onDone, doneLabel }: { onDone: () => void; don
           </HudButton>
         </header>
 
-        <main key={scene} className="min-h-0 flex-1 overflow-y-auto px-8 py-6 sm:px-14">
+        <main
+          key={scene}
+          className="min-h-0 flex-1 overflow-y-auto px-8 py-6 sm:px-14"
+        >
           {scene === "situation" && <Situation />}
           {scene === "goal" && <Goal />}
           {scene === "team" && <Team />}
         </main>
 
         <footer className="flex flex-wrap items-center justify-between gap-4 px-8 pb-6">
-          <div className="flex gap-1.5" role="tablist" aria-label="Briefing progress">
+          <div
+            className="flex gap-1.5"
+            role="tablist"
+            aria-label="Briefing progress"
+          >
             {SCENES.map((sc, n) => (
               <button
                 key={sc.id}
@@ -112,7 +133,9 @@ export function MissionBriefing({ onDone, doneLabel }: { onDone: () => void; don
                 <span
                   className={cn(
                     "hud-label text-[0.68rem] transition-colors",
-                    n === i ? "text-gold-soft" : "text-muted-foreground group-hover:text-ivory",
+                    n === i
+                      ? "text-gold-soft"
+                      : "text-muted-foreground group-hover:text-ivory",
                   )}
                 >
                   {sc.label}
@@ -148,10 +171,18 @@ export function MissionBriefing({ onDone, doneLabel }: { onDone: () => void; don
   );
 }
 
-function SceneTitle({ eyebrow, children }: { eyebrow: string; children: ReactNode }) {
+function SceneTitle({
+  eyebrow,
+  children,
+}: {
+  eyebrow: string;
+  children: ReactNode;
+}) {
   return (
     <>
-      <div className="hud-label animate-fade-in text-[0.8rem] text-gold-soft">{eyebrow}</div>
+      <div className="hud-label animate-fade-in text-[0.8rem] text-gold-soft">
+        {eyebrow}
+      </div>
       <h1 className="animate-rise-in mt-2 max-w-3xl font-display text-4xl leading-tight text-ivory sm:text-5xl">
         {children}
       </h1>
@@ -166,7 +197,9 @@ function Situation() {
   const icons = [AlertTriangle, Sparkles, Users];
   return (
     <div className="max-w-3xl">
-      <div className="hud-label animate-fade-in text-[0.8rem] text-gold-soft">The situation</div>
+      <div className="hud-label animate-fade-in text-[0.8rem] text-gold-soft">
+        The situation
+      </div>
       <h1
         className="animate-title mt-3 font-display text-6xl text-ivory sm:text-7xl"
         style={{ letterSpacing: "0.02em" }}
@@ -210,7 +243,9 @@ function Goal() {
   // Same formula the engine judges the ending with, so the numbers here match the HUD.
   const fresh = newGame(0, w.id);
   const startHealth = Math.round(expeditionHealth(fresh));
-  const startVitals = Math.round(METRIC_KEYS.reduce((a, k) => a + start[k], 0) / 4);
+  const startVitals = Math.round(
+    METRIC_KEYS.reduce((a, k) => a + start[k], 0) / 4,
+  );
   const startMorale = Math.round(morale(fresh));
   const tiers = [
     {
@@ -240,7 +275,10 @@ function Goal() {
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         {/* Vitals */}
-        <div className="hud-panel animate-rise-in rounded-2xl p-5" style={delay(0.4)}>
+        <div
+          className="hud-panel animate-rise-in rounded-2xl p-5"
+          style={delay(0.4)}
+        >
           <div className="eyebrow mb-1">Your four vitals</div>
           <p className="mb-4 text-[0.8rem] text-muted-foreground">
             Every decision moves them. Keep all four above the red line.
@@ -253,9 +291,12 @@ function Goal() {
                 <div key={k}>
                   <div className="flex items-center justify-between text-[0.82rem]">
                     <span className="flex items-center gap-2 text-ivory">
-                      <Icon className="h-4 w-4" style={{ color: ui.color }} /> {ui.label}
+                      <Icon className="h-4 w-4" style={{ color: ui.color }} />{" "}
+                      {ui.label}
                     </span>
-                    <span className="hud-num text-muted-foreground">start {start[k]}</span>
+                    <span className="hud-num text-muted-foreground">
+                      start {start[k]}
+                    </span>
                   </div>
                   <div className="relative mt-1.5 h-2.5 overflow-hidden rounded-full bg-white/10">
                     <div
@@ -271,7 +312,9 @@ function Goal() {
                       style={{ left: `${SUCCESS_FLOOR}%` }}
                     />
                   </div>
-                  <p className="mt-1 text-[0.82rem] text-muted-foreground">{ui.hint}</p>
+                  <p className="mt-1 text-[0.82rem] text-muted-foreground">
+                    {ui.hint}
+                  </p>
                 </div>
               );
             })}
@@ -279,21 +322,28 @@ function Goal() {
         </div>
 
         {/* Outcome ladder */}
-        <div className="hud-panel animate-rise-in rounded-2xl p-5" style={delay(0.7)}>
+        <div
+          className="hud-panel animate-rise-in rounded-2xl p-5"
+          style={delay(0.7)}
+        >
           <div className="eyebrow mb-1">How the mission is judged</div>
           <p className="mb-4 text-[0.8rem] text-muted-foreground">
-            At the end, your overall health decides the outcome. You'll see where you're heading
-            after every decision.
+            At the end, your overall team energy decides the outcome. You'll see
+            where you're heading after every decision.
           </p>
           <div className="mb-4 rounded-lg border border-gold/30 bg-gold/5 p-3 text-[0.82rem] leading-snug text-ivory/85">
-            <div className="eyebrow mb-1 text-gold-soft">How overall health is worked out</div>
+            <div className="eyebrow mb-1 text-gold-soft">
+              How overall team energy is worked out
+            </div>
             <div className="font-mono text-[0.8rem] text-ivory">
-              ¾ × average of your four vitals + ¼ × {w.teamLabel.toLowerCase()} morale
+              ¾ × average of your four vitals + ¼ × {w.teamLabel.toLowerCase()}{" "}
+              morale
             </div>
             <p className="mt-1 text-muted-foreground">
-              Morale is how your people feel: how much they trust you and how stressed they are.
-              Today: vitals average {startVitals}, morale {startMorale} → health {startHealth}. No
-              single vital may drop below {SUCCESS_FLOOR} for the best ending.
+              Morale is how your people feel: how much they trust you and how
+              stressed they are. Today: vitals average {startVitals}, morale{" "}
+              {startMorale} → health {startHealth}. No single vital may drop
+              below {SUCCESS_FLOOR} for the best ending.
             </p>
           </div>
           <div className="grid grid-cols-[56px_minmax(0,1fr)] gap-4">
@@ -352,16 +402,24 @@ function Goal() {
               {tiers.map((t, n) => (
                 <div
                   key={t.key}
-                  className={cn("animate-toast-in rounded-lg border p-3", t.cls)}
+                  className={cn(
+                    "animate-toast-in rounded-lg border p-3",
+                    t.cls,
+                  )}
                   style={delay(1 + n * 0.25)}
                 >
                   <div className="font-display text-lg leading-tight text-ivory">
                     {w.outcomes[t.key].title}
                   </div>
-                  <div className="text-[0.84rem] text-muted-foreground">{t.rule}</div>
+                  <div className="text-[0.84rem] text-muted-foreground">
+                    {t.rule}
+                  </div>
                 </div>
               ))}
-              <p className="animate-fade-in text-[0.84rem] text-gold-soft" style={delay(1.8)}>
+              <p
+                className="animate-fade-in text-[0.84rem] text-gold-soft"
+                style={delay(1.8)}
+              >
                 ● You start around {startHealth}.
               </p>
             </div>
@@ -387,14 +445,16 @@ function Team() {
   return (
     <div className="grid max-w-6xl items-center gap-8 lg:grid-cols-[minmax(0,1fr)_560px]">
       <div>
-        <SceneTitle eyebrow="Your team">Nobody has the full picture.</SceneTitle>
+        <SceneTitle eyebrow="Your team">
+          Nobody has the full picture.
+        </SceneTitle>
         <p
           className="animate-rise-in mt-4 max-w-md text-[1.02rem] leading-relaxed text-ivory/85"
           style={delay(0.3)}
         >
-          Each person owns part of the problem — and holds one thing they haven't told anyone. Talk
-          to them privately to unlock it. The team only succeeds when the right information reaches
-          you in time.
+          Each person owns part of the problem — and holds one thing they
+          haven't told anyone. Talk to them privately to unlock it. The team
+          only succeeds when the right information reaches you in time.
         </p>
         <div
           className="animate-fade-in mt-5 flex items-center gap-2 text-[0.8rem] text-gold-soft"
@@ -405,7 +465,11 @@ function Team() {
       </div>
 
       <div className="relative mx-auto h-[460px] w-[560px] max-w-full">
-        <svg viewBox="0 0 560 460" className="absolute inset-0 h-full w-full" aria-hidden>
+        <svg
+          viewBox="0 0 560 460"
+          className="absolute inset-0 h-full w-full"
+          aria-hidden
+        >
           {pts.map((p, n) => (
             <path
               key={n}
@@ -431,12 +495,19 @@ function Team() {
         </svg>
 
         {/* You */}
-        <div className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: cx, top: cy }}>
+        <div
+          className="absolute -translate-x-1/2 -translate-y-1/2"
+          style={{ left: cx, top: cy }}
+        >
           <span className="animate-ring absolute inset-0 rounded-full border border-gold/50" />
           <div className="hud-medallion animate-pop relative grid h-24 w-24 place-items-center text-center">
             <div>
-              <div className="font-mono text-[0.72rem] uppercase tracking-wide text-gold">You</div>
-              <div className="font-display text-sm leading-tight text-ivory">{w.leaderTitle}</div>
+              <div className="font-mono text-[0.72rem] uppercase tracking-wide text-gold">
+                You
+              </div>
+              <div className="font-display text-sm leading-tight text-ivory">
+                {w.leaderTitle}
+              </div>
             </div>
           </div>
         </div>
@@ -453,7 +524,9 @@ function Team() {
                 <Lock className="h-2.5 w-2.5" />
               </span>
             </div>
-            <div className="mt-1 text-[0.8rem] font-semibold text-ivory">{c.name}</div>
+            <div className="mt-1 text-[0.8rem] font-semibold text-ivory">
+              {c.name}
+            </div>
             <div className="font-mono text-[0.7rem] uppercase tracking-wide text-muted-foreground">
               {c.role}
             </div>

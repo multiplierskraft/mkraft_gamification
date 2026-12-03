@@ -6,6 +6,8 @@
  */
 import dynamic from "next/dynamic";
 
+import { ORBIT_SPLASH, Splash } from "@/components/Splash";
+
 const SummitApp = dynamic(() => import("@/components/summit/SummitApp"), {
   ssr: false,
   loading: () => (
@@ -16,5 +18,10 @@ const SummitApp = dynamic(() => import("@/components/summit/SummitApp"), {
 });
 
 export default function OrbitLoader() {
-  return <SummitApp world="space" />;
+  return (
+    <>
+      <SummitApp world="space" />
+      <Splash theme={ORBIT_SPLASH} />
+    </>
+  );
 }

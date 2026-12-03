@@ -62,8 +62,12 @@ export default function SummitApp({ world = "expedition" }: { world?: WorldId })
   const [panel, setPanel] = useState<PanelId | null>(null);
   const [briefing, setBriefing] = useState(false);
   const [profile, setProfile] = useState(false);
-  /** Starting a mission waits for the player's details (name, email, organisation). */
-  const [asking, setAsking] = useState<{ crew: boolean } | null>(null);
+  /**
+   * The player's details (name, email, organisation): asked first thing on a first visit
+   * ("intro", then the title screen), and before a mission if they're still missing.
+   */
+  // (This app renders in the browser only, so localStorage can be read here.)
+  const [asking, setAsking] = useState<{ crew: boolean } | "intro" | null>(() => (needsDetails() ? "intro" : null));
 
   const startNow = (crewMode: boolean) => {
     clearSave(world);
@@ -205,11 +209,11 @@ export default function SummitApp({ world = "expedition" }: { world?: WorldId })
       {asking && (
         <WorldContext.Provider value={W(s)}>
           <PlayerDetails
+            first={asking === "intro"}
             onCancel={() => setAsking(null)}
             onDone={() => {
-              const crew = asking.crew;
               setAsking(null);
-              startNow(crew);
+              if (asking !== "intro") startNow(asking.crew);
             }}
           />
         </WorldContext.Provider>

@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#141923"/>
+      <stop offset="50%" stop-color="#0c0f17"/>
+      <stop offset="100%" stop-color="#07090e"/>
+    </linearGradient>
+    <linearGradient id="gold1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FCE5A4"/>
+      <stop offset="100%" stop-color="#C9983E"/>
+    </linearGradient>
+    <linearGradient id="gold2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#DDA94B"/>
+      <stop offset="100%" stop-color="#8F6317"/>
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="6" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+  </defs>
+
+  <!-- Background rounded squircle with subtle border -->
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <rect width="506" height="506" x="3" y="3" rx="109" fill="none" stroke="#2A3447" stroke-width="3" opacity="0.7"/>
+
+  <!-- Subtle altitude / radar contour arcs -->
+  <circle cx="256" cy="276" r="180" fill="none" stroke="#E5B869" stroke-width="2" opacity="0.12" stroke-dasharray="6 8"/>
+  <circle cx="256" cy="276" r="125" fill="none" stroke="#E5B869" stroke-width="2" opacity="0.16" stroke-dasharray="4 6"/>
+  <circle cx="256" cy="276" r="70" fill="none" stroke="#E5B869" stroke-width="2" opacity="0.2" stroke-dasharray="3 5"/>
+
+  <!-- Left Mountain Face (Warm Gold) -->
+  <polygon points="256,132 102,378 256,342" fill="url(#gold1)"/>
+  
+  <!-- Right Mountain Face (Deep Metallic Bronze Gold) -->
+  <polygon points="256,132 256,342 410,378" fill="url(#gold2)"/>
+
+  <!-- Inner Chevron Ridge / Ascent Pathway -->
+  <polygon points="256,194 168,354 256,330" fill="#FDE68A" opacity="0.4"/>
+  <polygon points="256,194 256,330 344,354" fill="#6B4708" opacity="0.5"/>
+
+  <!-- Summit Beacon / North Star (The Ascent Goal) -->
+  <polygon points="256,82 262,107 287,112 262,117 256,142 250,117 225,112 250,107" fill="#FCE5A4" filter="url(#glow)"/>
+  <circle cx="256" cy="112" r="5" fill="#FFFFFF"/>
+</svg>

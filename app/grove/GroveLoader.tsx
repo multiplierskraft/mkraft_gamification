@@ -2,6 +2,8 @@
 
 import dynamic from "next/dynamic";
 
+import { GROVE_SPLASH, Splash } from "@/components/Splash";
+
 /** Shown while the three.js chunk downloads. */
 function Growing() {
   return (
@@ -18,5 +20,10 @@ const GroveScene = dynamic(() => import("@/components/mycelia/GroveScene"), {
 });
 
 export function GroveLoader() {
-  return <GroveScene />;
+  return (
+    <>
+      <GroveScene />
+      <Splash theme={GROVE_SPLASH} />
+    </>
+  );
 }

@@ -898,3 +898,67 @@
 .kw-quiet div:not(:has(canvas)) {
   display: none !important;
 }
+
+/* ── Splash (components/Splash.tsx) ───────────────────────────────────────── */
+@keyframes splash-mark {
+  0% { opacity: 0; transform: translateY(18px) scale(0.82); filter: blur(6px); }
+  60% { opacity: 1; filter: blur(0); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes splash-halo {
+  0%, 100% { opacity: 0.35; transform: scale(0.92); }
+  50% { opacity: 0.7; transform: scale(1.06); }
+}
+@keyframes splash-word {
+  0% { opacity: 0; letter-spacing: 0.9em; filter: blur(8px); }
+  100% { opacity: 1; letter-spacing: 0.32em; filter: blur(0); }
+}
+@keyframes splash-rule {
+  from { transform: scaleX(0); opacity: 0; }
+  to { transform: scaleX(1); opacity: 1; }
+}
+@keyframes splash-ring {
+  0% { width: 80px; height: 80px; opacity: 0.45; }
+  100% { width: 720px; height: 720px; opacity: 0; }
+}
+@keyframes splash-star {
+  0%, 100% { opacity: 0.15; }
+  50% { opacity: 0.8; }
+}
+@keyframes splash-progress {
+  from { width: 0; }
+  to { width: 100%; }
+}
+.splash-mark { animation: splash-mark 1.1s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.splash-halo {
+  background: radial-gradient(circle, color-mix(in oklab, var(--splash-accent) 45%, transparent) 0%, transparent 65%);
+  animation: splash-halo 2.6s ease-in-out infinite;
+}
+.splash-word {
+  letter-spacing: 0.32em;
+  margin-right: -0.32em; /* the last letter's spacing would push the word off centre */
+  text-shadow: 0 0 28px color-mix(in oklab, var(--splash-accent) 35%, transparent);
+  animation: splash-word 1.4s cubic-bezier(0.22, 1, 0.36, 1) 0.45s both;
+}
+.splash-rule {
+  background: linear-gradient(90deg, transparent, var(--splash-accent), transparent);
+  animation: splash-rule 0.9s ease-out 1.1s both;
+}
+.splash-game { animation: rise-in 0.8s cubic-bezier(0.22, 1, 0.36, 1) 1.3s both; }
+.splash-brand { animation: rise-in 0.9s cubic-bezier(0.22, 1, 0.36, 1) 1.9s both; }
+.splash-ring {
+  border-color: color-mix(in oklab, var(--splash-accent) 50%, transparent);
+  transform: translate(-50%, -50%);
+  animation: splash-ring 2.7s ease-out infinite both;
+}
+.splash-star { animation: splash-star 3s ease-in-out infinite; }
+.splash-progress {
+  background: linear-gradient(90deg, transparent, var(--splash-accent));
+  animation: splash-progress linear both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .splash-mark, .splash-halo, .splash-word, .splash-rule, .splash-game, .splash-brand, .splash-ring, .splash-star {
+    animation: none;
+  }
+  .splash-ring { display: none; }
+}

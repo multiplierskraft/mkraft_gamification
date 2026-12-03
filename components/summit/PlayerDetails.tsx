@@ -8,8 +8,18 @@ import { ArrowRight, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { HudButton, useWorld } from "@/components/summit/meta";
-import { checkOrgCode, knownDetails, submitDetails, type DetailsError } from "@/lib/game/details";
-import { clearPendingOrg, loadOrg, loadPlayer, orgCodeFromLink } from "@/lib/game/player";
+import {
+  checkOrgCode,
+  knownDetails,
+  submitDetails,
+  type DetailsError,
+} from "@/lib/game/details";
+import {
+  clearPendingOrg,
+  loadOrg,
+  loadPlayer,
+  orgCodeFromLink,
+} from "@/lib/game/player";
 import { cn } from "@/lib/utils";
 
 /** Does this player need the details screen before starting? */
@@ -21,13 +31,24 @@ export function needsDetails(): boolean {
   return Boolean(link && link !== loadOrg()?.code);
 }
 
-export function PlayerDetails({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
+/** `first`: the opening screen of a visit, which can't be skipped. */
+export function PlayerDetails({
+  onDone,
+  onCancel,
+  first = false,
+}: {
+  onDone: () => void;
+  onCancel: () => void;
+  first?: boolean;
+}) {
   const w = useWorld();
   const [name, setName] = useState(() => loadPlayer()?.name ?? "");
   const [email, setEmail] = useState(() => loadPlayer()?.email ?? "");
   const [linkCode] = useState(() => orgCodeFromLink()?.toUpperCase() ?? null);
   const [org, setOrg] = useState(() => linkCode ?? loadOrg()?.code ?? "");
-  const [linkOrg, setLinkOrg] = useState<{ code: string; name: string } | "bad" | null>(null);
+  const [linkOrg, setLinkOrg] = useState<
+    { code: string; name: string } | "bad" | null
+  >(null);
   const [error, setError] = useState<DetailsError | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -45,7 +66,10 @@ export function PlayerDetails({ onDone, onCancel }: { onDone: () => void; onCanc
         if (found === "unknown") {
           setLinkOrg("bad");
           setOrg("");
-          setError({ field: "org", text: "Your invite link's code isn't valid. Type the code from your facilitator." });
+          setError({
+            field: "org",
+            text: "Your invite link's code isn't valid. Type the code from your facilitator.",
+          });
         } else if (found !== "offline") setLinkOrg(found);
       });
     return () => {
@@ -85,22 +109,33 @@ export function PlayerDetails({ onDone, onCancel }: { onDone: () => void; onCanc
           void submit();
         }}
       >
-        <button
-          type="button"
-          onClick={onCancel}
-          aria-label="Close"
-          className="absolute right-4 top-4 rounded-full p-1 text-muted-foreground hover:text-ivory"
-        >
-          <X className="h-4 w-4" />
-        </button>
-        <div className="eyebrow text-gold-soft">Before the {w.kind.toLowerCase()} begins</div>
-        <h2 className="mt-1 font-display text-3xl leading-tight text-ivory">Who&apos;s in command?</h2>
+        {!first && (
+          <button
+            type="button"
+            onClick={onCancel}
+            aria-label="Close"
+            className="absolute right-4 top-4 rounded-full p-1 text-muted-foreground hover:text-ivory"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
+        <div className="eyebrow text-gold-soft">
+          {first
+            ? `Welcome to ${w.title}`
+            : `Before the ${w.kind.toLowerCase()} begins`}
+        </div>
+        <h2 className="mt-1 font-display text-3xl leading-tight text-ivory">
+          Who&apos;s in command?
+        </h2>
         <p className="mt-2 text-[0.9rem] leading-relaxed text-ivory/75">
-          Your name goes on the leaderboard and your report. Your facilitator uses your email to
-          find your results.
+          Your name goes on the leaderboard and your report. Your facilitator
+          uses your email to find your results.
         </p>
 
-        <label className="mt-4 block text-[0.82rem] text-ivory/80" htmlFor="pd-name">
+        <label
+          className="mt-4 block text-[0.82rem] text-ivory/80"
+          htmlFor="pd-name"
+        >
           Your name
         </label>
         <input
@@ -116,7 +151,10 @@ export function PlayerDetails({ onDone, onCancel }: { onDone: () => void; onCanc
           className={field(error?.field === "name")}
         />
 
-        <label className="mt-3 block text-[0.82rem] text-ivory/80" htmlFor="pd-email">
+        <label
+          className="mt-3 block text-[0.82rem] text-ivory/80"
+          htmlFor="pd-email"
+        >
           Email
         </label>
         <input
@@ -135,8 +173,12 @@ export function PlayerDetails({ onDone, onCancel }: { onDone: () => void; onCanc
           className={field(error?.field === "email")}
         />
 
-        <label className="mt-3 block text-[0.82rem] text-ivory/80" htmlFor="pd-org">
-          Organisation code {!locked && <span className="text-muted-foreground">(optional)</span>}
+        <label
+          className="mt-3 block text-[0.82rem] text-ivory/80"
+          htmlFor="pd-org"
+        >
+          Organisation code{" "}
+          {!locked && <span className="text-muted-foreground">(optional)</span>}
         </label>
         <input
           id="pd-org"
@@ -152,7 +194,11 @@ export function PlayerDetails({ onDone, onCancel }: { onDone: () => void; onCanc
           }}
           placeholder="e.g. ACME-24"
           aria-invalid={error?.field === "org"}
-          className={cn(field(error?.field === "org"), "font-mono tracking-wider", locked && "cursor-not-allowed opacity-80")}
+          className={cn(
+            field(error?.field === "org"),
+            "font-mono tracking-wider",
+            locked && "cursor-not-allowed opacity-80",
+          )}
         />
         <p className="mt-1.5 text-[0.78rem] text-muted-foreground">
           {locked
@@ -172,7 +218,9 @@ export function PlayerDetails({ onDone, onCancel }: { onDone: () => void; onCanc
           disabled={!ready}
           className="mt-5 flex w-full items-center justify-center gap-2 rounded-full border border-gold bg-gold/90 px-6 py-3 text-background hover:bg-gold disabled:border-white/15 disabled:bg-white/10 disabled:text-muted-foreground"
         >
-          <span className="hud-label text-sm font-semibold">{busy ? "Checking…" : "Start the mission"}</span>
+          <span className="hud-label text-sm font-semibold">
+            {busy ? "Checking…" : first ? "Continue" : "Start the mission"}
+          </span>
           <ArrowRight className="h-4 w-4" />
         </HudButton>
       </form>

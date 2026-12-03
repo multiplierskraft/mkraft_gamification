@@ -2,7 +2,7 @@
 
 /**
  * The opening card for a game page: AAROHAN's mark and name, the game, and MultipliersKraft's
- * logo, for four seconds while the game loads underneath, then it fades away. Shown on every
+ * logo, for ten seconds while the game loads underneath, then it fades away. Shown on every
  * visit to /orbit and /grove.
  */
 import Image from "next/image";
@@ -11,7 +11,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { BrandLogo } from "@/components/Brand";
 import aarohanMark from "@/public/brand/aarohan-mark.svg";
 
-const SHOWN_MS = 4_000;
+const SHOWN_MS = 10_000;
 const FADE_MS = 600;
 
 export type SplashTheme = {

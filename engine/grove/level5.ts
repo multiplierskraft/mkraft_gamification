@@ -126,24 +126,24 @@ export const TASKS: Task[] = [
     options: [
       {
         id: "say-back",
-        label: "Plain words, then ask Chanterelle to say it back.",
+        label: "“Tell everyone to start when you say ‘Go.’ Then repeat it back to me.”",
         quality: "good",
         shadow: "collaborate",
         line: "It arrives clearly. Everyone starts together.",
       },
       {
         id: "plain",
-        label: "Plain words — no time to check.",
+        label: "“Tell everyone to start when you say ‘Go.’ We have to hurry.”",
         quality: "ok",
         shadow: "command",
         line: "Most hear it. Two roots start late.",
       },
       {
         id: "protocol",
-        label: "“Execute the synchronised hydration protocol on my mark.”",
+        label: "“Tell everyone to start on my signal.”",
         quality: "bad",
         shadow: "command",
-        line: "Nobody is sure what “the mark” is. The roots start at different times.",
+        line: "Nobody is sure what “my signal” is. The roots start at different times.",
       },
     ],
     alt: {

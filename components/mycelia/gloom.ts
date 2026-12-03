@@ -121,6 +121,8 @@ export const gloom = {
       return set({ fed, gloom: 0, pending: false, disaster: null, message: say(g.cleared, "good") });
     set({ fed, gloom: n });
   },
+  /** The level is over: its last word moves onto the end card, so the toast goes. */
+  hush: () => set({ message: null }),
   /** After the blast: end the level where it stands. */
   endAfterBlast: () => set({ blastDone: true }),
   /** The world found a spot in your path: the disaster lands there. */

@@ -19,7 +19,7 @@ import type {
 } from "@/engine/summit/types";
 
 /** A metric's icon, by name: the screens map it to an icon (components/summit/icons.ts). */
-export type MetricIcon = "shield" | "package" | "lifebuoy" | "heart" | "users" | "zap" | "target" | "battery";
+export type MetricIcon = "shield" | "package" | "lifebuoy" | "heart" | "users" | "zap" | "target" | "battery" | "wrench" | "brain";
 
 /**
  * A World is a content pack for the shared simulation core (Gamified Simulation Framework §17):

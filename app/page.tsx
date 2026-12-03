@@ -13,6 +13,11 @@ const GAMES = [
     name: "The Summit Window",
     text: "Lead five climbers up Mt. Kaelen in five days, before the weather turns. A decision-card simulation where every call echoes.",
   },
+  {
+    href: "/orbit",
+    name: "Orbital Horizon",
+    text: "Command a damaged research ship forty-one days from Earth. Four crew, five days, and each one knows something the others don't.",
+  },
 ];
 
 export default function Home() {

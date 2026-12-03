@@ -228,6 +228,18 @@
 }
 
 /* The level clock nudging the player (every 30 s in the last minutes): a bump and a wobble. */
+@keyframes wake-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.animate-wake-fill {
+  animation: wake-fill linear forwards;
+}
+
 @keyframes clock-nudge {
   0%,
   100% {

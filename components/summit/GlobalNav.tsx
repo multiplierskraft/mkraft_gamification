@@ -94,7 +94,7 @@ export function GlobalNav({
           ) : (
             <div className="flex items-center gap-2 font-display text-sm tracking-wide text-ivory">
               <span className="hud-label text-gold text-xs">MultipliersKraft</span>
-              <span className="hidden text-muted-foreground sm:inline">· The Summit Window</span>
+              <span className="hidden text-muted-foreground sm:inline">· {world.title}</span>
             </div>
           )}
 

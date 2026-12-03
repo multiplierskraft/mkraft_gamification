@@ -14,7 +14,7 @@ import { Debrief } from "@/components/summit/Debrief";
 import { GameHUD } from "@/components/summit/GameHUD";
 import { GlobalNav } from "@/components/summit/GlobalNav";
 import { PointsBurst } from "@/components/summit/PointsBurst";
-import { HudButton, Ornament, WorldContext } from "@/components/summit/meta";
+import { HudButton, Ornament, useWorld, WorldContext } from "@/components/summit/meta";
 import { CrisisRoom } from "@/components/summit/CrisisRoom";
 import { WorldScene } from "@/components/summit/WorldScene";
 import { EventModal, ToastStack, type PanelId } from "@/components/summit/Overlays";
@@ -41,11 +41,12 @@ import type { Card, CharId, GameState, WorldId } from "@/engine/summit/types";
 import { cn } from "@/lib/utils";
 
 /**
- * The Summit Window: lead five climbers up Mt. Kaelen in five days. Moved from the original
- * Aarohan app's home route (src/routes/index.tsx), where it was one of three mission worlds on
- * a shared engine (engine/summit). Same screens and rules; only the Expedition world came across.
+ * A mission game on the shared card engine (engine/summit), for one world: The Summit Window
+ * (`expedition`, /summit) or Orbital Horizon (`space`, /orbit). Moved from the original Aarohan
+ * app's home route (src/routes/index.tsx), where the worlds were offered side by side. Same screens
+ * and rules; here each world is its own game with its own page and save.
  */
-export default function SummitApp() {
+export default function SummitApp({ world = "expedition" }: { world?: WorldId }) {
   const {
     state: s,
     dispatch,
@@ -54,13 +55,13 @@ export default function SummitApp() {
     unlockedMedallions,
     recentMedallions,
     clearRecentMedallions,
-  } = useGame();
+  } = useGame(world);
   const [panel, setPanel] = useState<PanelId | null>(null);
   const [briefing, setBriefing] = useState(false);
   const [profile, setProfile] = useState(false);
 
-  const newGame = (world: WorldId = "expedition", crewMode = false) => {
-    clearSave();
+  const newGame = (crewMode = false) => {
+    clearSave(world);
     dispatch({ type: "NEW_GAME", world, crewMode });
   };
   const home = () => dispatch({ type: "LOAD", state: { ...s, phase: "title" } });
@@ -70,8 +71,9 @@ export default function SummitApp() {
     case "title":
       screen = (
         <TitleScreen
+          world={world}
           hasSave={hasSave}
-          onNew={newGame}
+          onNew={(_, crew) => newGame(crew)}
           onResume={resume}
           onProfile={() => setProfile(true)}
         />
@@ -148,9 +150,9 @@ export default function SummitApp() {
         <Debrief
           s={s}
           onProfile={() => setProfile(true)}
-          onReplay={() => newGame(s.world, Boolean(s.crewMode))}
+          onReplay={() => newGame(Boolean(s.crewMode))}
           onHome={() => {
-            clearSave();
+            clearSave(world);
             window.location.reload();
           }}
         />
@@ -181,7 +183,7 @@ export default function SummitApp() {
           <GlobalNav
             s={s}
             onHome={home}
-            onRestart={() => newGame(s.world, Boolean(s.crewMode))}
+            onRestart={() => newGame(Boolean(s.crewMode))}
             onBack={() => dispatch({ type: "BACK" })}
             onBriefing={s.phase === "briefing" ? undefined : () => setBriefing(true)}
           />
@@ -432,6 +434,7 @@ function PauseMenu({
   onBriefing: () => void;
 }) {
   const snd = useSoundSettings();
+  const w = useWorld();
   const [confirm, setConfirm] = useState(false);
   return (
     <div
@@ -444,7 +447,7 @@ function PauseMenu({
         role="dialog"
         aria-label="Paused"
       >
-        <Ornament>Expedition paused</Ornament>
+        <Ornament>{w.kind} paused</Ornament>
         <div className="mt-5 space-y-2">
           <MenuItem icon={Play} label="Resume" onClick={onClose} />
           <MenuItem icon={BookOpen} label="Replay mission briefing" onClick={onBriefing} />
@@ -461,7 +464,7 @@ function PauseMenu({
           <MenuItem icon={Home} label="Save & return to base camp" onClick={onHome} />
           <MenuItem
             icon={RotateCcw}
-            label={confirm ? "Tap again to abandon this climb" : "Restart expedition"}
+            label={confirm ? "Tap again to abandon this mission" : "Restart mission"}
             danger={confirm}
             onClick={() => (confirm ? onRestart() : setConfirm(true))}
           />

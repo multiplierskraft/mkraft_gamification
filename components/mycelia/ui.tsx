@@ -1,5 +1,5 @@
 import { Award, Ghost, X } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { cn } from "@/lib/utils";
@@ -451,31 +451,52 @@ export function LevelHud({
 }
 
 /** The short headline shown while the camera turns to the Heartwood at a level's end. */
-export function EndBanner({ text, after, onNext }: { text: string; after: number; onNext: () => void }) {
-  // Continue shows once the camera has had time to turn to the Heartwood.
-  const [ready, setReady] = useState(false);
+/**
+ * The Heartwood wakes (or doesn't): a short scene with one line, so it plays by itself and the
+ * results follow on their own after `ms`. The reading was done on the end card before it.
+ * Enter, Space or a click skips ahead.
+ */
+export function EndBanner({ text, ms, onNext }: { text: string; ms: number; onNext: () => void }) {
+  // The latest callback, so a re-render of the scene doesn't restart the wait.
+  const next = useRef(onNext);
   useEffect(() => {
-    const id = setTimeout(() => setReady(true), after);
+    next.current = onNext;
+  });
+  useEffect(() => {
+    const id = setTimeout(() => next.current(), ms);
     return () => clearTimeout(id);
-  }, [after]);
-  useContinueKey(ready, onNext);
+  }, [ms]);
+  useContinueKey(true, onNext);
   return (
     <>
-      <div className="pointer-events-none absolute inset-x-0 top-16 flex justify-center px-4">
-        <p
-          className="animate-rise-in rounded-full border border-white/10 bg-black/45 px-6 py-3 text-center text-lg font-semibold backdrop-blur-md"
+      {/* Anywhere on the scene skips ahead. */}
+      <button
+        type="button"
+        aria-label="Skip to the results"
+        data-continue
+        className="absolute inset-0 z-20 cursor-pointer bg-transparent"
+        onClick={onNext}
+      />
+      <div className="pointer-events-none absolute inset-x-0 top-16 z-30 flex justify-center px-4">
+        <div
+          className="animate-rise-in overflow-hidden rounded-full border border-white/10 bg-black/45 backdrop-blur-md"
           style={{ color: C.ivory }}
         >
-          {text}
-        </p>
-      </div>
-      {ready && (
-        <div className="animate-rise-in absolute inset-x-0 bottom-10 z-30 flex justify-center px-4">
-          <Primary autoFocus onClick={onNext}>
-            See how you did <span className="ml-1 opacity-60">(Enter)</span>
-          </Primary>
+          <p className="px-6 pb-2.5 pt-3 text-center text-lg font-semibold">{text}</p>
+          {/* How long until the results: fills as the scene plays. */}
+          <div className="h-[3px] w-full bg-white/10">
+            <div
+              className="animate-wake-fill h-full origin-left"
+              style={{ animationDuration: `${ms}ms`, background: C.amber }}
+            />
+          </div>
         </div>
-      )}
+      </div>
+      <div className="pointer-events-none absolute inset-x-0 bottom-8 z-30 flex justify-center">
+        <span className="animate-fade-in rounded-full bg-black/35 px-3 py-1 text-[0.75rem] text-white/60">
+          Results in a moment · Enter or click to skip
+        </span>
+      </div>
     </>
   );
 }
@@ -485,20 +506,29 @@ export function EndBanner({ text, after, onNext }: { text: string; after: number
  * last choice can't skip ahead). A focused button handles its own Enter, so those are left alone.
  */
 function useContinueKey(on: boolean, onNext: () => void) {
+  // The latest callback: a re-render mustn't re-arm the 600 ms guard.
+  const next = useRef(onNext);
+  useEffect(() => {
+    next.current = onNext;
+  });
   useEffect(() => {
     if (!on) return;
     const armedAt = performance.now() + 600;
     const key = (e: KeyboardEvent) => {
       if (e.repeat || performance.now() < armedAt) return;
       if (e.key !== "Enter" && e.key !== " ") return;
-      if (e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement) return;
+      const t = e.target as HTMLElement | null;
+      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return;
+      // Our own Continue button, focused, clicks itself. Any other focused button (left over from
+      // the last choice, or the dev panel) mustn't take the Enter instead.
+      if (t instanceof HTMLButtonElement && t.closest("[data-continue]")) return;
       e.preventDefault();
       cue("click");
-      onNext();
+      next.current();
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [on, onNext]);
+  }, [on]);
 }
 
 /**
@@ -513,7 +543,7 @@ export function OutroCard({
 }: {
   eyebrow: string;
   title: string;
-  recent: { text: string; tone: "good" | "bad" | "neutral" }[];
+  recent: { text: string; tone: "good" | "bad" | "neutral"; gloom?: boolean }[];
   onNext: () => void;
 }) {
   // The button arms after a moment, so an Enter from the last choice can't skip the card.
@@ -531,6 +561,7 @@ export function OutroCard({
         style={{ color: C.ivory, background: "rgba(8,28,26,0.92)" }}
         role="dialog"
         aria-live="polite"
+        data-continue
       >
         <Eyebrow>{eyebrow}</Eyebrow>
         <h2 className="mt-2 text-2xl leading-tight" style={serif}>
@@ -547,10 +578,18 @@ export function OutroCard({
                   key={i}
                   className={cn(
                     "rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-[0.92rem] leading-snug",
-                    i === recent.length - 1 ? "text-white/95" : "text-white/60",
+                    i === recent.length - 1 || r.gloom ? "text-white/95" : "text-white/60",
                   )}
                   style={{ borderLeft: `3px solid ${edge[r.tone]}` }}
                 >
+                  {r.gloom && (
+                    <span
+                      className="mr-1.5 text-[0.68rem] font-semibold uppercase tracking-[0.14em]"
+                      style={{ color: r.tone === "bad" ? "#F4A497" : "#bfeec4" }}
+                    >
+                      The Gloom ·
+                    </span>
+                  )}
                   {r.text}
                 </li>
               ))}
@@ -690,25 +729,30 @@ export function BlastOverlay() {
   const [show, setShow] = useState<number | null>(null);
   useEffect(() => {
     if (!g.blasted) return setShow(null);
+    // Continued past it: keys belong to the screens after it again.
+    if (g.blastDone) return;
     cue("hurt");
-    let ready = false;
+    let armedAt = Infinity;
     // Let the burst play first.
     const id = setTimeout(() => {
-      ready = true;
+      armedAt = performance.now() + 600;
       setShow(g.blasted);
     }, 1700);
-    // Everything waits; once the explanation is up, Enter goes on to the results.
+    // Everything waits; once the explanation has been up a moment, Enter or Space continues.
     const hold = (e: KeyboardEvent) => {
       e.stopImmediatePropagation();
       e.preventDefault();
-      if (ready && e.key === "Enter" && !e.repeat) gloom.endAfterBlast();
+      if (performance.now() >= armedAt && (e.key === "Enter" || e.key === " ") && !e.repeat) {
+        cue("click");
+        gloom.endAfterBlast();
+      }
     };
     window.addEventListener("keydown", hold, true);
     return () => {
       clearTimeout(id);
       window.removeEventListener("keydown", hold, true);
     };
-  }, [g.blasted]);
+  }, [g.blasted, g.blastDone]);
   if (!g.blasted || g.blastDone || show !== g.blasted) return null;
   const creature = GLOOM[g.level]?.creature ?? "The Gloom";
   return (
@@ -750,16 +794,11 @@ export function BlastOverlay() {
           <b className="text-[#bfeec4]">In the next level:</b> every good choice drives one of them away. When the
           warning says the Gloom is at its limit, make your next choice a good one.
         </div>
-        <div className="mt-5 flex justify-end">
-          <button
-            type="button"
-            autoFocus
-            onClick={() => gloom.endAfterBlast()}
-            className="rounded-full px-6 py-2.5 text-[0.95rem] font-semibold text-[#0B2B2B]"
-            style={{ ...serif, background: `linear-gradient(180deg, #ffd98a, ${C.amber})` }}
-          >
-            See how the level went <kbd className="ml-1 rounded border border-[#0B2B2B]/30 px-1 text-[0.7rem]">Enter</kbd>
-          </button>
+        <div className="mt-5 flex items-center justify-end gap-3">
+          <span className="text-[0.78rem] text-white/45">Take your time.</span>
+          <Primary onClick={() => gloom.endAfterBlast()}>
+            Continue <span className="ml-1 opacity-60">(Enter)</span>
+          </Primary>
         </div>
       </div>
     </div>

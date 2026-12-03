@@ -30,12 +30,15 @@ import { EndBanner, LevelResults, OutroCard, SporeLogModal } from "./ui";
 export type LevelScreen = "play" | "outro" | "waking" | "results" | "log";
 
 /** The last few things the level told the player, shown on the end card. */
-export type Recent = { text: string; tone: "good" | "bad" | "neutral" }[];
+export type Recent = { text: string; tone: "good" | "bad" | "neutral"; gloom?: boolean }[];
+
+/** A Gloom message this recent at the end belongs on the end card. */
+const GLOOM_RECENT_MS = 20_000;
 
 /** The level is under way: past its brief, not yet over (levels name their middle phases differently). */
 const inPlay = (phase: string) => phase !== "brief" && phase !== "end";
 
-/** How long the Heartwood wakes before its Continue can show (capped at 2 s). */
+/** How long the Heartwood wakes before the results follow by themselves (skippable). */
 const WAKE_MS = 4200;
 
 type Feed = { key: number; tone: "good" | "bad" | "neutral" } | null;
@@ -188,8 +191,14 @@ export function useLevel<S extends { phase: string; feed?: Feed }, A>({
   useEffect(() => {
     if (state.phase === "end" && screen === "play") {
       record("$end");
-      setRecent(recentRef.current);
-      setScreen("outro");
+      // The Gloom's last word (a creature joining, one driven away) was in a toast the end card
+      // would cover: it goes on the card instead.
+      const m = gloom.get().message;
+      const said = m && Date.now() - m.key < GLOOM_RECENT_MS ? [{ text: m.text, tone: m.tone, gloom: true }] : [];
+      setRecent([...recentRef.current, ...said]);
+      gloom.hush();
+      // Blasted out: the blast card was this moment's card, so on to the Heartwood.
+      setScreen(gloom.get().blasted ? "waking" : "outro");
     }
   }, [state.phase, screen]);
 
@@ -204,7 +213,7 @@ export function useLevel<S extends { phase: string; feed?: Feed }, A>({
     hint,
     setHint,
     recent,
-    /** How long the Heartwood plays before its Continue shows. */
+    /** How long the Heartwood plays before the results follow. */
     wakeMs,
     toWaking: () => setScreen("waking"),
     toResults: () => setScreen("results"),
@@ -243,7 +252,7 @@ export function LevelEnd({
       />
     );
   if (life.screen === "waking")
-    return <EndBanner text={banner} after={Math.min(2000, life.wakeMs)} onNext={life.toResults} />;
+    return <EndBanner text={banner} ms={life.wakeMs} onNext={life.toResults} />;
   if (life.screen === "results") {
     const g = gloom.get();
     const lost = healthLost(g);

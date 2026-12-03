@@ -94,19 +94,30 @@ function LearnMore({ w }: { w: World }) {
 const WORLD_ICON = { workplace: Building2, expedition: MountainIcon, space: Rocket } as const;
 
 /** Mission library: pick a world. Each has one goal a player can repeat back. */
+/** The line under each game's title on its title screen. */
+const TAGLINE: Partial<Record<WorldId, string>> = {
+  expedition:
+    "One mountain, five days, five climbers. A single goal, and a team that remembers how you got there.",
+  space:
+    "One damaged ship, five days, four crew who each know something you don't. Bring them home.",
+};
+
 export function TitleScreen({
+  world,
   hasSave,
   onNew,
   onResume,
   onProfile,
 }: {
+  world: WorldId;
   hasSave: boolean;
   onNew: (world: WorldId, crewMode?: boolean) => void;
   onResume: () => void;
   onProfile: () => void;
 }) {
   const [save, setSave] = useState<GameState | null>(null);
-  useEffect(() => setSave(hasSave ? loadGame() : null), [hasSave]);
+  useEffect(() => setSave(hasSave ? loadGame(world) : null), [hasSave, world]);
+  const home = W({ world });
   const live = save && save.phase !== "debrief" ? save : null;
 
   return (
@@ -120,19 +131,18 @@ export function TitleScreen({
             MultipliersKraft · Mission control for future leaders
           </div>
           <h1 className="animate-title mt-3 font-display text-6xl text-ivory sm:text-7xl">
-            The Summit Window
+            {home.title}
           </h1>
           <p
             className="animate-fade-in mx-auto mt-3 max-w-2xl font-display text-xl text-ivory/70"
             style={{ animationDelay: "1s" }}
           >
-            One mountain, five days, five climbers. A single goal, and a team that remembers how
-            you got there.
+            {TAGLINE[world] ?? home.subtitle}
           </p>
         </div>
 
         <div className="mx-auto mt-12 grid w-full max-w-xl gap-5">
-          {WORLD_LIST.map((w, i) => {
+          {WORLD_LIST.filter((w) => w.id === world).map((w, i) => {
             const Icon = WORLD_ICON[w.id];
             const mine = live?.world === w.id ? live : null;
             return (

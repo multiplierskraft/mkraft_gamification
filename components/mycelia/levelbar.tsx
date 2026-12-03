@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 import { cue } from "./audio";
 import { devClock } from "./dev";
-import { GLOOM } from "./gloom";
+import { GLOOM, gloom } from "./gloom";
 import { C } from "./palette";
 import { Modal, Primary, panel, serif } from "./ui";
 
@@ -146,8 +146,10 @@ export const mistakeStore = {
 /** Over the level after the third poor choice: what went wrong, and that it can't be undone. */
 export function MistakeWarning() {
   const w = useSyncExternalStore(mistakeStore.subscribe, mistakeStore.get, mistakeStore.get);
+  // Blasted out: that card says it all, and its Enter mustn't be eaten by this one underneath.
+  const blasted = useSyncExternalStore(gloom.subscribe, () => !!gloom.get().blasted, () => false);
   useEffect(() => {
-    if (!w.open) return;
+    if (!w.open || blasted) return;
     cue("hurt");
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape" && e.key !== "Enter") return;
@@ -157,8 +159,8 @@ export function MistakeWarning() {
     };
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
-  }, [w.open]);
-  if (!w.open || !w.level) return null;
+  }, [w.open, blasted]);
+  if (!w.open || !w.level || blasted) return null;
   const creature = GLOOM[w.level]?.creature ?? "The Gloom";
   return (
     <Modal>

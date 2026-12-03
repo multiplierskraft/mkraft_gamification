@@ -7,8 +7,10 @@ import { useWorld } from "./meta";
 const Mountain3D = lazy(() =>
   import("@/components/summit/Mountain3D").then((m) => ({ default: m.Mountain3D })),
 );
-// The Workplace tower and the Space route stay in the original app until those worlds move
-// across; each would lazy-load here beside the mountain.
+const Space3D = lazy(() =>
+  import("@/components/summit/Space3D").then((m) => ({ default: m.Space3D })),
+);
+// The Workplace tower stays in the original app until that world moves across.
 
 type SceneProps = {
   level: number;
@@ -27,7 +29,7 @@ export function WorldScene(props: SceneProps) {
   );
 }
 
-/** Renders the active world's 3D stage. Only the mountain (Expedition) has moved across. */
+/** Renders the active world's 3D stage: mountain (Expedition) or starship route (Space). */
 function Scene({
   level,
   progress = 0,
@@ -37,6 +39,18 @@ function Scene({
   showLabels,
 }: SceneProps) {
   const w = useWorld();
+  if (w.visual === "space")
+    return (
+      <Space3D
+        level={level}
+        progress={progress}
+        pressure={pressure}
+        labels={w.stageLabels}
+        className={className}
+        cinematic={cinematic}
+        showLabels={showLabels}
+      />
+    );
   return (
     <Mountain3D
       camp={level}

@@ -10,10 +10,11 @@ import {
 
 import { recordProfileRun } from "@/components/summit/profile";
 import { sfx, sound } from "@/components/summit/sound";
-import type { GameState } from "@/engine/summit/types";
+import type { GameState, WorldId } from "@/engine/summit/types";
 
-export function useGame() {
-  const [state, rawDispatch] = useReducer(reducer, undefined, () => newGame(1));
+/** One mission world's game: its state, its browser save and the medallions shared by all worlds. */
+export function useGame(world: WorldId) {
+  const [state, rawDispatch] = useReducer(reducer, undefined, () => newGame(1, world));
   const [hasSave, setHasSave] = useReducer((_: boolean, v: boolean) => v, false);
   const [unlockedMedallions, setUnlockedMedallions] = useState<string[]>([]);
   const [recentMedallions, setRecentMedallions] = useState<string[]>([]);
@@ -23,7 +24,7 @@ export function useGame() {
 
   // Load save and persisted cosmetic medallions on the client only (SSR renders the title screen).
   useEffect(() => {
-    setHasSave(Boolean(loadGame()));
+    setHasSave(Boolean(loadGame(world)));
     const stored = loadMedallionStorage();
     setUnlockedMedallions(stored.unlocked);
     hydratedMedallions.current = true;
@@ -71,7 +72,7 @@ export function useGame() {
   }, []);
 
   const resume = useCallback(() => {
-    const s = loadGame();
+    const s = loadGame(world);
     if (s) {
       seenRunMedallions.current = new Set(s.medallions ?? []);
       setRecentMedallions([]);
@@ -84,7 +85,7 @@ export function useGame() {
             : s,
       });
     }
-  }, []);
+  }, [world]);
 
   // Autosave, at most every 1.5s. Throttled rather than debounced: the play timer changes
   // state every second, which would keep resetting a debounce so it never fired.

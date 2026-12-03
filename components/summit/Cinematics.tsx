@@ -16,7 +16,6 @@ import {
   Users,
   Volume2,
 } from "lucide-react";
-import { loadGame } from "@/components/summit/storage";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -104,19 +103,19 @@ const TAGLINE: Partial<Record<WorldId, string>> = {
 
 export function TitleScreen({
   world,
-  hasSave,
+  saved,
   onNew,
   onResume,
   onProfile,
 }: {
   world: WorldId;
-  hasSave: boolean;
+  /** The run this player can continue (from the server, or this browser's save). */
+  saved: GameState | null;
   onNew: (world: WorldId, crewMode?: boolean) => void;
   onResume: () => void;
   onProfile: () => void;
 }) {
-  const [save, setSave] = useState<GameState | null>(null);
-  useEffect(() => setSave(hasSave ? loadGame(world) : null), [hasSave, world]);
+  const save = saved;
   const home = W({ world });
   const live = save && save.phase !== "debrief" ? save : null;
 

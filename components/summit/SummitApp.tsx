@@ -50,7 +50,7 @@ export default function SummitApp({ world = "expedition" }: { world?: WorldId })
   const {
     state: s,
     dispatch,
-    hasSave,
+    saved,
     resume,
     unlockedMedallions,
     recentMedallions,
@@ -72,7 +72,7 @@ export default function SummitApp({ world = "expedition" }: { world?: WorldId })
       screen = (
         <TitleScreen
           world={world}
-          hasSave={hasSave}
+          saved={saved}
           onNew={(_, crew) => newGame(crew)}
           onResume={resume}
           onProfile={() => setProfile(true)}
@@ -272,7 +272,7 @@ function Expedition({
           id={meeting}
           onEnd={endMeeting}
           onHome={onHome}
-          onTurn={(tags, move) => {
+          onTurn={(tags, move, talkTurnId) => {
             turns.current += 1;
             dispatch({
               type: "MEETING_TURN",
@@ -281,6 +281,7 @@ function Expedition({
               approach: move
                 ? { id: move.id, title: move.label, effects: move.effects }
                 : undefined,
+              talkTurnId,
             });
           }}
         />

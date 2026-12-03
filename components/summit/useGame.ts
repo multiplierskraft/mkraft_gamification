@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
 
-import { loadGame, loadMedallionStorage, mergeUnlockedMedallions, saveGame } from "@/components/summit/storage";
+import { clearSave, loadGame, loadMedallionStorage, mergeUnlockedMedallions, saveGame } from "@/components/summit/storage";
 import {
   newGame,
   reducer,
@@ -9,13 +9,18 @@ import {
 } from "@/engine/summit/engine";
 
 import { recordProfileRun } from "@/components/summit/profile";
+import { missionSync, type ServerRun } from "@/components/summit/sync";
+import { gameOfWorld } from "@/engine/summit/sync";
 import { sfx, sound } from "@/components/summit/sound";
 import type { GameState, WorldId } from "@/engine/summit/types";
 
 /** One mission world's game: its state, its browser save and the medallions shared by all worlds. */
 export function useGame(world: WorldId) {
   const [state, rawDispatch] = useReducer(reducer, undefined, () => newGame(1, world));
-  const [hasSave, setHasSave] = useReducer((_: boolean, v: boolean) => v, false);
+  const [saved, setSaved] = useState<GameState | null>(null);
+  const hasSave = Boolean(saved);
+  const serverRun = useRef<ServerRun | null>(null);
+  const game = gameOfWorld(world);
   const [unlockedMedallions, setUnlockedMedallions] = useState<string[]>([]);
   const [recentMedallions, setRecentMedallions] = useState<string[]>([]);
   const prev = useRef<GameState>(state);
@@ -24,7 +29,26 @@ export function useGame(world: WorldId) {
 
   // Load save and persisted cosmetic medallions on the client only (SSR renders the title screen).
   useEffect(() => {
-    setHasSave(Boolean(loadGame(world)));
+    setSaved(loadGame(world));
+    // The server's run, when there is one, wins over this browser's copy.
+    missionSync.adopt = (s) => rawDispatch({ type: "LOAD", state: s });
+    missionSync.ended = () => {
+      serverRun.current = null;
+      lastPlayed.current = null;
+      clearSave(world);
+      setSaved(null);
+      rawDispatch({ type: "LOAD", state: { ...newGame(1, world), phase: "title" } });
+      window.alert("This run was ended by your facilitator. You can start a new one.");
+    };
+    if (game)
+      void missionSync.current(game).then((r) => {
+        serverRun.current = r;
+        if (r && r.state.phase !== "debrief") setSaved(r.state);
+      });
+    // Medallions are shared by every mission game: merge in the ones earned elsewhere.
+    void missionSync.medallions().then((ids) => {
+      if (ids.length) setUnlockedMedallions(mergeUnlockedMedallions(ids).unlocked);
+    });
     const stored = loadMedallionStorage();
     setUnlockedMedallions(stored.unlocked);
     hydratedMedallions.current = true;
@@ -59,20 +83,28 @@ export function useGame(world: WorldId) {
     return () => clearTimeout(t);
   }, [state.medallions]);
 
-  const dispatch = useCallback((a: GameAction) => {
-    if (a.type === "NEW_GAME") {
-      seenRunMedallions.current.clear();
-      setRecentMedallions([]);
-    }
-    rawDispatch(a);
-  }, []);
+  const dispatch = useCallback(
+    (a: GameAction) => {
+      rawDispatch(a);
+      if (a.type === "NEW_GAME") {
+        seenRunMedallions.current.clear();
+        setRecentMedallions([]);
+        serverRun.current = null;
+        if (game) missionSync.start(game, Boolean(a.crewMode));
+      } else missionSync.push(a);
+    },
+    [game],
+  );
 
   const clearRecentMedallions = useCallback(() => {
     setRecentMedallions([]);
   }, []);
 
   const resume = useCallback(() => {
-    const s = loadGame(world);
+    // Once this tab has a server run attached, the browser copy is the up-to-date one.
+    const r = missionSync.runId ? null : serverRun.current;
+    if (r) missionSync.resume(r);
+    const s = r?.state ?? loadGame(world);
     if (s) {
       seenRunMedallions.current = new Set(s.medallions ?? []);
       setRecentMedallions([]);
@@ -86,6 +118,13 @@ export function useGame(world: WorldId) {
       });
     }
   }, [world]);
+
+  // Back on the title screen mid-run: offer to continue where the player left off.
+  const lastPlayed = useRef<GameState | null>(null);
+  useEffect(() => {
+    if (state.phase !== "title") lastPlayed.current = state;
+    else if (lastPlayed.current && lastPlayed.current.phase !== "debrief") setSaved(lastPlayed.current);
+  }, [state]);
 
   // Autosave, at most every 1.5s. Throttled rather than debounced: the play timer changes
   // state every second, which would keep resetting a debounce so it never fired.
@@ -114,7 +153,9 @@ export function useGame(world: WorldId) {
   // Active-play timer (pauses when the tab is hidden).
   useEffect(() => {
     const id = setInterval(() => {
-      if (document.visibilityState === "visible") rawDispatch({ type: "TICK", ms: 1000 });
+      if (document.visibilityState !== "visible") return;
+      rawDispatch({ type: "TICK", ms: 1000 });
+      missionSync.push({ type: "TICK", ms: 1000 });
     }, 1000);
     return () => clearInterval(id);
   }, []);
@@ -158,6 +199,7 @@ export function useGame(world: WorldId) {
     state,
     dispatch,
     hasSave,
+    saved,
     resume,
     unlockedMedallions,
     recentMedallions,

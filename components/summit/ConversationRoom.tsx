@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { analyzeAndRespondWithAgent, type AgentPsychologicalTag } from "@/components/summit/talk";
 import { sfx } from "@/components/summit/sound";
-import type { CharId, GameState, Metrics } from "@/engine/summit/types";
+import type { CharId, GameState } from "@/engine/summit/types";
 import { VoiceConversationEngine } from "@/components/summit/voice";
 
 import { Meeting3D } from "./Meeting3D";
@@ -25,52 +25,9 @@ import { Avatar, DeltaChips, HudButton, useWorld } from "./meta";
 
 type Line = { from: "you" | "them"; text: string; tags?: AgentPsychologicalTag[] };
 
-export type ConversationMove = {
-  id: string;
-  label: string;
-  hint: string;
-  text: string;
-  effects: Partial<Metrics>;
-};
+import { MOVES, type ConversationMove } from "@/engine/summit/moves";
 
-/** Leadership moves available in any conversation. The AI reads the words; the engine scores the behaviour. */
-const MOVES: ConversationMove[] = [
-  {
-    id: "worry",
-    label: "Ask what's worrying them",
-    hint: "Open",
-    text: "Before we get into plans — what's worrying you right now? I'd rather hear it from you than find out later.",
-    effects: { trust: 2, delivery: 1 },
-  },
-  {
-    id: "know",
-    label: "Ask what they know",
-    hint: "Diagnose",
-    text: "What do you know about our situation that the rest of us might not?",
-    effects: { delivery: 2 },
-  },
-  {
-    id: "recognise",
-    label: "Recognise their effort",
-    hint: "Appreciate",
-    text: "I've seen how much you've been carrying lately. Thank you — it hasn't gone unnoticed.",
-    effects: { trust: 2, self: 1 },
-  },
-  {
-    id: "recommend",
-    label: "Ask for their call",
-    hint: "Coach",
-    text: "If it were your call, what would you do next — and what would make you change your mind?",
-    effects: { delivery: 1, trust: 1 },
-  },
-  {
-    id: "push",
-    label: "Push for commitment",
-    hint: "Direct",
-    text: "We don't have time to debate this. I need you to commit to the plan and make it work.",
-    effects: { momentum: 2, trust: -2 },
-  },
-];
+export type { ConversationMove };
 
 /** What their mood looks like across the table, in plain words. */
 function behaviourOf(tone: Tone | "steady", stress: number): string {
@@ -101,7 +58,7 @@ export function ConversationRoom({
 }: {
   s: GameState;
   id: CharId;
-  onTurn: (tags: AgentPsychologicalTag[], move?: ConversationMove) => void;
+  onTurn: (tags: AgentPsychologicalTag[], move?: ConversationMove, talkTurnId?: string) => void;
   onEnd: () => void;
   onHome?: () => void;
 }) {
@@ -167,7 +124,6 @@ export function ConversationRoom({
         theme: world.title,
         userMessage: text,
         conversationHistory: history,
-        worldContext: world.aiContext,
         fallbackLines: c.lines,
       });
       const tags = r.psychologicalTags ?? [];
@@ -192,7 +148,7 @@ export function ConversationRoom({
         seconds: Math.min(7, 1.2 + r.characterReply.split(/\s+/).length * 0.28),
       });
       if (r.aiCoachTip) setCoach(r.aiCoachTip);
-      onTurn(tags, move);
+      onTurn(tags, move, r.talkTurnId);
       if (next >= OPENNESS_TO_UNLOCK && was < OPENNESS_TO_UNLOCK) sfx("camp");
       else sfx(bad ? "fall" : good ? "rise" : "click");
       if (voice) {

@@ -44,8 +44,8 @@ export const characterById = (s: GameState, id: string) => W(s).characters.find(
 
 const METRIC_KEYS: MetricKey[] = ["trust", "momentum", "delivery", "self"];
 const clamp = (n: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, Math.round(n)));
-let uid = 0;
-const nextId = (p: string) => `${p}_${Date.now().toString(36)}_${(uid++).toString(36)}`;
+/** Ids for log, inbox, toast and report entries: a counter in the state, so replays match. */
+const nextId = (s: GameState, p: string) => `${p}_${(s.ids = (s.ids ?? 0) + 1).toString(36)}`;
 
 // mulberry32 — small seeded PRNG so a run is replayable from its seed.
 function rand(s: GameState): number {
@@ -65,9 +65,14 @@ export function moodFor(c: Pick<CharState, "relationship" | "stress">): string {
   return "Steady";
 }
 
+/**
+ * A fresh run. The server passes `seed` and `startedAt` so its copy is exact; the browser's
+ * offline fallback lets them default.
+ */
 export function newGame(
   seed = Math.floor(Math.random() * 1e9),
   worldId: WorldId = "expedition",
+  startedAt = Date.now(),
 ): GameState {
   const w = getWorld(worldId);
   const ch0 = w.chapters[0];
@@ -125,7 +130,7 @@ export function newGame(
     equippedMedallion: null,
     toasts: [],
     deltas: {},
-    startedAt: Date.now(),
+    startedAt,
     activeMs: 0,
     outcome: null,
     redraws: 1,
@@ -144,7 +149,7 @@ function addLog(
 ) {
   s.log = [
     {
-      id: nextId("log"),
+      id: nextId(s, "log"),
       round: s.totalRounds,
       chapter: s.chapter,
       clock: s.clock,
@@ -167,7 +172,7 @@ function addInbox(
 ) {
   s.inbox = [
     {
-      id: nextId("msg"),
+      id: nextId(s, "msg"),
       from,
       subject,
       body,
@@ -189,7 +194,7 @@ function toast(
   effects?: Partial<Metrics>,
   extra?: Pick<Toast, "fromPlan" | "source">,
 ) {
-  s.toasts = [...s.toasts, { id: nextId("t"), kind, title, text, tone, effects, ...extra }].slice(
+  s.toasts = [...s.toasts, { id: nextId(s, "t"), kind, title, text, tone, effects, ...extra }].slice(
     -5,
   );
 }
@@ -636,6 +641,8 @@ export type GameAction =
       char: CharId;
       tags: { category: string; label: string }[];
       approach?: { id: string; title: string; effects: Partial<Metrics> };
+      /** The server-recorded talk turn these tags came from (server-held runs). */
+      talkTurnId?: string;
     }
   | { type: "END_MEETING"; char: CharId; turns: number }
   | { type: "RESOLVE_CRISIS"; crisisId: string; optionId: string }
@@ -1218,7 +1225,7 @@ function overnightMoves(s: GameState) {
   const sidelined: { id: CharId; why: string }[] = [];
   const add = (n: Omit<OvernightNote, "id" | "effects">, effects: Partial<Metrics> = {}) => {
     const applied = applyOutcome(s, { effects }, { id: "overnight", title: n.title });
-    notes.push({ ...n, id: nextId("on"), effects: applied });
+    notes.push({ ...n, id: nextId(s, "on"), effects: applied });
     addLog(s, "consequence", n.title, n.text, n.tone, { effects: applied });
   };
   const name = (id: CharId) => ownerName(s, id);
@@ -1327,7 +1334,7 @@ function beginReport(
     }))
     .filter((p) => p.relationship !== 0 || p.stress !== 0);
   return {
-    id: nextId("r"),
+    id: nextId(s, "r"),
     kind,
     title,
     result,

@@ -363,3 +363,159 @@ export const aiReports = pgTable(
   },
   (t) => [index("ai_reports_run_idx").on(t.runId)],
 );
+
+// ── Platform: games and AI usage ─────────────────────────────────────────────
+
+/**
+ * The games on the platform. `engine` says which rules a game runs ("grove" or "mission");
+ * a mission game's `config.world` names its content pack (engine/summit/sync.ts MISSION_GAMES).
+ */
+export const games = pgTable("games", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  engine: text("engine").$type<"grove" | "mission">().notNull(),
+  status: text("status").$type<"live" | "hidden" | "retired">().notNull().default("live"),
+  config: jsonb("config").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: createdAt(),
+});
+
+/** Every Claude call, for cost per game and organisation, and for per-run caps. */
+export const aiCalls = pgTable(
+  "ai_calls",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    gameId: text("game_id").notNull(),
+    runId: uuid("run_id"),
+    kind: text("kind").$type<"talk" | "summary" | "debrief">().notNull(),
+    model: text("model").notNull(),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    cachedTokens: integer("cached_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    ms: integer("ms").notNull().default(0),
+    ok: boolean("ok").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("ai_calls_game_idx").on(t.gameId, t.createdAt), index("ai_calls_run_idx").on(t.runId)],
+);
+
+// ── Mission games (The Summit Window, Orbital Horizon) ───────────────────────
+
+/**
+ * One run of a mission game. `state` is the latest server state (so resume and each batch of
+ * actions never replay from scratch); `mission_actions` is the record it was built from.
+ */
+export const missionRuns = pgTable(
+  "mission_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    gameId: text("game_id")
+      .notNull()
+      .references(() => games.id),
+    world: text("world").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    orgId: integer("org_id").references(() => organizations.id, { onDelete: "set null" }),
+    seed: bigint("seed", { mode: "number" }).notNull(),
+    mode: text("mode").$type<"solo" | "crew">().notNull().default("solo"),
+    /** Orbit's commander profile (SETUP_DONE.leader); null where the world has none. */
+    leader: text("leader"),
+    phase: text("phase").notNull(),
+    chapter: smallint("chapter").notNull().default(0),
+    status: runStatus("status").notNull().default("active"),
+    outcome: text("outcome").$type<"summit" | "partial" | "retreat">(),
+    state: jsonb("state").$type<Record<string, unknown>>().notNull(),
+    actionCount: integer("action_count").notNull().default(0),
+    activeMs: integer("active_ms").notNull().default(0),
+    talkTurns: smallint("talk_turns").notNull().default(0),
+    /** The character whose 1:1 is open right now (START_MEETING … END_MEETING); talks need it. */
+    openMeeting: text("open_meeting"),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("mission_runs_user_idx").on(t.userId, t.gameId),
+    index("mission_runs_org_idx").on(t.orgId, t.gameId, t.finishedAt),
+    // One active run per player per game.
+    uniqueIndex("mission_runs_one_active_idx")
+      .on(t.userId, t.gameId)
+      .where(sql`${t.status} = 'active'`),
+  ],
+);
+
+/** The event log: every action, in order. Append-only. */
+export const missionActions = pgTable(
+  "mission_actions",
+  {
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => missionRuns.id, { onDelete: "cascade" }),
+    seq: integer("seq").notNull(),
+    type: text("type").notNull(),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    serverTs: timestamp("server_ts", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.runId, t.seq] })],
+);
+
+/** One message in a 1:1 and the reply. MEETING_TURN actions point here, so replay never asks Claude again. */
+export const missionTalkTurns = pgTable(
+  "mission_talk_turns",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => missionRuns.id, { onDelete: "cascade" }),
+    charId: text("char_id").notNull(),
+    /** Which 1:1 with this character (chars[id].meetings at the time) and which turn in it. */
+    meeting: smallint("meeting").notNull(),
+    turn: smallint("turn").notNull(),
+    message: text("message").notNull(),
+    reply: jsonb("reply").$type<Record<string, unknown>>().notNull(),
+    source: text("source").$type<"ai" | "offline">().notNull(),
+    used: boolean("used").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("mission_talk_turn_idx").on(t.runId, t.charId, t.meeting, t.turn)],
+);
+
+/** Medallions are shared by every mission world: earned once, kept across runs and games. */
+export const missionMedallions = pgTable(
+  "mission_medallions",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    medallionId: text("medallion_id").notNull(),
+    gameId: text("game_id").notNull(),
+    runId: uuid("run_id").references(() => missionRuns.id, { onDelete: "set null" }),
+    earnedAt: timestamp("earned_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.medallionId] })],
+);
+
+/** One leaderboard line per player per mission game: their best finished run. */
+export const missionStandings = pgTable(
+  "mission_standings",
+  {
+    gameId: text("game_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => missionRuns.id, { onDelete: "cascade" }),
+    displayName: text("display_name").notNull(),
+    outcome: text("outcome").notNull(),
+    objectives: smallint("objectives").notNull(),
+    vitals: smallint("vitals").notNull(),
+    rankKey: bigint("rank_key", { mode: "number" }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.gameId, t.userId] }),
+    index("mission_standings_rank_idx").on(t.gameId, t.rankKey.desc()),
+  ],
+);

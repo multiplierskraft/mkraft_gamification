@@ -384,6 +384,8 @@ export type RoundReport = {
 
 export type GameState = {
   version: 2;
+  /** Last id handed out for log/inbox/toast/report entries (engine nextId). */
+  ids?: number;
   /** The screen before this one, while stepping back is still safe (nothing locked in yet). */
   back?: GameState;
   /** The round report waiting to be read, if any. */

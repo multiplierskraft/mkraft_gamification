@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * The admin screen: sign in with ADMIN_TOKEN, then Overview, Players, Runs, Organisations,
- * Leaderboard, Answers, Content, Versions and Export.
+ * The admin screen: sign in with ADMIN_TOKEN, pick a game (the Grove, the Summit Window or
+ * Orbital Horizon), then that game's tabs. Players and Organisations are shared by all games.
  */
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -12,6 +12,7 @@ import { BrandMark } from "@/components/Brand";
 import { AdminError, adminApi, tokenStore } from "./api";
 import { ContentEditor, Versions } from "./content";
 import { Live } from "./live";
+import { GAME_NAMES, MissionBoard, MissionExport, MissionOverview, MissionRunDetail, MissionRuns } from "./missions";
 import { Orgs } from "./orgs";
 import { RunDetail, Runs } from "./runs";
 import { Answers, Exports, Leaderboard, Overview, Players } from "./tabs";
@@ -30,6 +31,22 @@ const TABS = [
   ["export", "Export"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
+
+type Game = "grove" | "summit" | "orbit";
+const GAMES: [Game, string][] = [
+  ["grove", "Trust Grove"],
+  ["summit", GAME_NAMES.summit],
+  ["orbit", GAME_NAMES.orbit],
+];
+const MISSION_TABS = [
+  ["overview", "Overview"],
+  ["runs", "Runs"],
+  ["players", "Players"],
+  ["orgs", "Organisations"],
+  ["leaderboard", "Leaderboard"],
+  ["export", "Export"],
+] as const;
+const GAME_PATH: Record<Game, string> = { grove: "/grove", summit: "/summit", orbit: "/orbit" };
 
 // The token, read from sessionStorage without an effect (and re-read when it changes).
 const listeners = new Set<() => void>();
@@ -96,6 +113,10 @@ function SignIn() {
 export function AdminApp() {
   const isIn = useSyncExternalStore(signedIn.subscribe, signedIn.get, signedIn.server);
   const [tab, setTab] = useState<Tab>("overview");
+  const [game, setGame] = useState<Game>("grove");
+  const [missionRun, setMissionRun] = useState<string | null>(null);
+  const mission = game === "grove" ? null : game;
+  const tabs: readonly (readonly [Tab, string])[] = mission ? MISSION_TABS : TABS;
   const [run, setRun] = useState<string | null>(null);
   const [runSearch, setRunSearch] = useState("");
   const [runOrg, setRunOrg] = useState("");
@@ -122,10 +143,26 @@ export function AdminApp() {
             <span className="font-semibold" style={{ fontFamily: "var(--font-fraunces), Georgia, serif" }}>
               MultipliersKraft admin
             </span>
-            <span className="text-xs text-white/40">Tree of Life: The Trust Grove</span>
+            <select
+              aria-label="Game"
+              className={cx(inputCls, "py-1")}
+              value={game}
+              onChange={(e) => {
+                const g = e.target.value as Game;
+                setGame(g);
+                setRunSearch("");
+                if (g !== "grove" && !MISSION_TABS.some(([id]) => id === tab)) setTab("overview");
+              }}
+            >
+              {GAMES.map(([id, label]) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
           </div>
           <nav className="flex flex-1 flex-wrap gap-1">
-            {TABS.map(([id, label]) => (
+            {tabs.map(([id, label]) => (
               <button
                 key={id}
                 type="button"
@@ -140,7 +177,7 @@ export function AdminApp() {
             ))}
           </nav>
           <div className="flex items-center gap-2">
-            <Link href="/grove" className="text-sm text-white/55 hover:text-white">
+            <Link href={GAME_PATH[game]} className="text-sm text-white/55 hover:text-white">
               Open the game ↗
             </Link>
             <Button
@@ -156,8 +193,14 @@ export function AdminApp() {
         </div>
       </header>
       <main className="mx-auto max-w-7xl px-5 py-6">
-        {tab === "overview" && <Overview openRun={setRun} />}
-        {tab === "live" && <Live />}
+        {mission && tab === "overview" && <MissionOverview key={mission} game={mission} openRun={setMissionRun} />}
+        {mission && tab === "runs" && (
+          <MissionRuns key={`${mission}|${runSearch}`} game={mission} search={runSearch} openRun={setMissionRun} />
+        )}
+        {mission && tab === "leaderboard" && <MissionBoard key={mission} game={mission} openRun={setMissionRun} />}
+        {mission && tab === "export" && <MissionExport game={mission} />}
+        {!mission && tab === "overview" && <Overview openRun={setRun} />}
+        {!mission && tab === "live" && <Live />}
         {tab === "players" && (
           <Players
             showRuns={(name) => {
@@ -167,7 +210,7 @@ export function AdminApp() {
             }}
           />
         )}
-        {tab === "runs" && <Runs key={`${runSearch}|${runOrg}`} search={runSearch} org={runOrg} openRun={setRun} />}
+        {!mission && tab === "runs" && <Runs key={`${runSearch}|${runOrg}`} search={runSearch} org={runOrg} openRun={setRun} />}
         {tab === "orgs" && (
           <Orgs
             showRuns={(id) => {
@@ -177,13 +220,14 @@ export function AdminApp() {
             }}
           />
         )}
-        {tab === "leaderboard" && <Leaderboard openRun={setRun} />}
-        {tab === "answers" && <Answers />}
-        {tab === "content" && <ContentEditor onPublished={() => setPublished((n) => n + 1)} />}
-        {tab === "versions" && <Versions stamp={published} />}
-        {tab === "export" && <Exports />}
+        {!mission && tab === "leaderboard" && <Leaderboard openRun={setRun} />}
+        {!mission && tab === "answers" && <Answers />}
+        {!mission && tab === "content" && <ContentEditor onPublished={() => setPublished((n) => n + 1)} />}
+        {!mission && tab === "versions" && <Versions stamp={published} />}
+        {!mission && tab === "export" && <Exports />}
       </main>
       {run && <RunDetail id={run} onClose={() => setRun(null)} />}
+      {missionRun && <MissionRunDetail id={missionRun} onClose={() => setMissionRun(null)} />}
     </div>
   );
 }

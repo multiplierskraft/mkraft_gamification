@@ -53,30 +53,53 @@
   "LEVEL1.hideSpots.log.line": "You find {name} tucked behind a fallen log, watching the council from a distance.",
   "LEVEL1.hideSpots.log.post": "Behind a fallen log at the glade's edge, too shy to join.",
   "LEVEL1.hideSpots.rocks.post": "Among the rocks at the glade's edge, keeping count of something.",
-  "LEVEL_INFO.1.minutes": "10–15 min",
-  "LEVEL_INFO.2.minutes": "10–15 min",
-  "LEVEL_INFO.3.minutes": "10–15 min",
+  "LEVEL_INFO.1.minutes": [
+   "10–15 min",
+   "15 min"
+  ],
+  "LEVEL_INFO.2.minutes": [
+   "10–15 min",
+   "15 min"
+  ],
+  "LEVEL_INFO.3.minutes": [
+   "10–15 min",
+   "15 min"
+  ],
   "LEVEL_INFO.3.steps.0": "Hear both positions",
   "LEVEL_INFO.3.steps.1": "Ask about the needs behind them",
   "LEVEL_INFO.3.steps.3": "Propose an accord",
   "LEVEL_INFO.4.steps.0": "Explore the hollow",
   "LEVEL_INFO.4.steps.2": "Test the likeliest cause",
   "LEVEL_INFO.4.steps.3": "Name the true cause",
-  "LEVEL_INFO.5.minutes": "10 min",
+  "LEVEL_INFO.5.minutes": [
+   "10 min",
+   "15 min"
+  ],
   "SPORE_LOG.1.help": "Think of today's council, or a real meeting at work. What did you do, or what could you have done?",
   "SPORE_LOG.2.help": "Think of the relay, or a message you sent at work that came back changed.",
   "SPORE_LOG.3.help": "Think of the knot, or a disagreement at work you'd handle differently now.",
   "SPORE_LOG.4.help": "Think of the clue board, or a problem at work you solved with too few voices.",
   "SPORE_LOG.5.help": "This is the last entry. Write one thing you'll try at work this week.",
-  "SPORE_LOG.5.question": "What did we achieve together that no one could alone? What will I carry back to my team?"
+  "SPORE_LOG.5.question": "What did we achieve together that no one could alone? What will I carry back to my team?",
+  "LEVEL_INFO.4.minutes": "15 min"
  },
  "tuning": {
-  "councilSeconds": 360,
+  "councilSeconds": [
+   360,
+   900
+  ],
   "findRadius": 6,
-  "rotPerSecond": 0.55,
-  "longDarkSeconds": 180,
+  "rotPerSecond": [
+   0.55,
+   0.1
+  ],
+  "longDarkSeconds": [
+   180,
+   900
+  ],
   "darkStart": 0.18,
   "helperHeadStart": 0.03,
-  "helperSlow": 0.12
+  "helperSlow": 0.12,
+  "levelSeconds": 900
  }
 }

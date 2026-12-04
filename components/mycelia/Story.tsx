@@ -153,7 +153,7 @@ const SLIDES: Slide[] = [
             [
               Footprints,
               "How to play",
-              "Walk the forest (WASD, arrows or click). Find mushrooms, hold Space next to one to talk, and choose your answers with the arrow keys and Enter. Five places, one after another, 15 minutes each.",
+              "Walk the forest (WASD, arrows or click). Find mushrooms, hold Space next to one to talk, and choose your answers with the arrow keys and Enter. Five places, one after another, 20 minutes each.",
             ],
             [
               Ghost,
@@ -173,7 +173,7 @@ const SLIDES: Slide[] = [
             [
               ClipboardList,
               "No second chances",
-              "Choices can't be undone and levels can't be replayed. A level ends when it's done or its 15 minutes run out. What you leave undone, and any Gloom still around you, follows you into the next level.",
+              "Choices can't be undone and levels can't be replayed. A level ends when it's done or its 20 minutes run out. What you leave undone, and any Gloom still around you, follows you into the next level.",
             ],
           ] as const
         ).map(([Icon, k, v]) => (

@@ -33,7 +33,7 @@ const canonical = (v: unknown): string =>
  * (scripts/content-upgrades.json). An edited version that still has the old value of one gets the
  * new one; a value an admin changed is left alone.
  */
-function upgrades(): { texts: Record<string, string | string[]>; tuning: Record<string, number> } {
+function upgrades(): { texts: Record<string, string | string[]>; tuning: Record<string, number | number[]> } {
   try {
     return JSON.parse(readFileSync(join(process.cwd(), "scripts", "content-upgrades.json"), "utf8"));
   } catch {
@@ -66,7 +66,9 @@ export async function seedContent(url: string, force = false) {
       const wasOld = (k: string) => ([] as string[]).concat(up.texts[k]).includes(config.texts![k]);
       const oldTexts = Object.keys(up.texts).filter((k) => k in texts && wasOld(k));
       const storedNumbers = (config.tuning ?? {}) as Record<string, unknown>;
-      const oldNumbers = Object.keys(up.tuning).filter((k) => storedNumbers[k] === up.tuning[k]);
+      const oldNumbers = Object.keys(up.tuning).filter((k) =>
+        ([] as unknown[]).concat(up.tuning[k]).includes(storedNumbers[k]),
+      );
       if (!missing.length && !oldTexts.length && !oldNumbers.length && (!fromCode || sameAsCode)) {
         console.log(`Content version ${latest.id} is published and up to date.`);
         return;
